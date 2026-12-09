@@ -1,8 +1,8 @@
-// Health v0.4: day cards from the Open Brain Journal, logging back into it, food, and trends.
+// Health v1.0: day cards from the Open Brain Journal, logging back into it, food, trends and steps.
 import { dayTitle, formatDate, shortDate, rollAround, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
-import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor } from "./lib/food.js";
+import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
 const FROM = "2026-09-01";
@@ -17,7 +17,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true };
+let state = { days: [], photos: {}, steps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -33,7 +33,7 @@ async function load() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
     state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ days: body.days, totals: body.totals, profile: body.profile }));
+    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, totals: body.totals, profile: body.profile }));
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
   }
@@ -73,7 +73,8 @@ function todayView() {
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
   const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
   const m = day.meditation;
-  const stats = `<div class="sr-stats">${stat(m?.minutes, " min", "Meditation")}${stat(day.sleep, "/10", "Sleep")}${stat(day.stress, "/10", "Stress")}</div>`;
+  const steps = state.steps?.[day.date];
+  const stats = `<div class="sr-stats${steps != null ? " h-stats4" : ""}">${steps != null ? stat(steps.toLocaleString("en-GB"), "", "Steps") : ""}${stat(m?.minutes, " min", "Meditation")}${stat(day.sleep, "/10", "Sleep")}${stat(day.stress, "/10", "Stress")}</div>`;
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
@@ -163,6 +164,8 @@ async function loadFood(date = food.date || state.today) {
   catch (x) { food.loading = false; food.error = x.message; }
   if (["food", "recipes"].includes(currentTab())) render();
 }
+const PLAN_DAYS = 14;
+function plusDays(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function foodTarget() { return calorieTarget(state.profile, state.today); }
 function meter(value, limit) {
   const st = status(value, limit);
@@ -181,23 +184,34 @@ function foodView() {
   if (food.date == null) { food.date = state.today; loadFood(); }
   const t = foodTarget();
   const limits = dayLimits(t?.target, state.profile?.weight_kg);
-  const sum = addUp(food.log);
+  const { eaten, planned } = splitPlan(food.log);
+  const isToday = food.date === state.today, ahead = food.date > state.today;
+  // A day ahead shows its plan; today and past days show what was eaten, and today adds what is still planned.
+  const sum = addUp(ahead ? planned : eaten);
+  const whole = addUp(food.log);
   const left = leaves(sum.kcal, 0, t?.target);
-  const isToday = food.date === state.today;
-  const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${isToday ? "Today" : esc(formatDate(food.date))}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${isToday ? "disabled" : ""}>›</button></div>`;
+  const leftAll = leaves(whole.kcal, 0, t?.target);
+  const lastDay = plusDays(state.today, PLAN_DAYS);
+  const dayLabel = isToday ? "Today" : food.date === plusDays(state.today, 1) ? "Tomorrow" : esc(formatDate(food.date));
+  const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${dayLabel}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${food.date >= lastDay ? "disabled" : ""}>›</button></div>`;
+  const planLine = !ahead && planned.length && leftAll
+    ? `<p class="h-left" ${leftAll.over ? 'data-state="over"' : ""}>With what's planned, ${isToday ? "today" : "the day"} would be ${leftAll.over ? `${kcalText(leftAll.kcal)} kcal over` : `${kcalText(leftAll.kcal)} kcal under target`}.</p>` : "";
   const top = t
-    ? `<section class="sr-panel"><div class="sr-panel-head"><span>Calories</span><a class="h-link" href="#settings">Target ${kcalText(t.target)}</a></div>
-        <div class="h-target">${kcalText(sum.kcal ?? 0)}<small> kcal eaten</small></div>${meter(sum.kcal, limits.kcal)}
-        <p class="h-left" ${left?.over ? 'data-state="over"' : ""}>${left ? (left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal left`) : ""}</p>
+    ? `<section class="sr-panel"><div class="sr-panel-head"><span>${ahead ? "Planned" : "Calories"}</span><a class="h-link" href="#settings">Target ${kcalText(t.target)}</a></div>
+        <div class="h-target">${kcalText(sum.kcal ?? 0)}<small> kcal ${ahead ? "planned" : "eaten"}</small></div>${meter(sum.kcal, limits.kcal)}
+        <p class="h-left" ${left?.over ? 'data-state="over"' : ""}>${left ? (left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal ${ahead ? "still to plan" : "left"}`) : ""}</p>${planLine}
         <div class="h-fatline"><span>Fat ${g(sum.fat ?? 0)} <small>of ${limits.fat.value} g</small></span></div>${meter(sum.fat, limits.fat)}
         ${figuresGrid(sum, limits, ["satfat", "sugar", "salt", "fibre", "protein"])}</section>`
     : `<section class="sr-panel"><div class="sr-panel-head"><span>Your daily target</span></div><p class="sr-help" style="margin:0 0 var(--s3)">Add your height, weight, age and how active you are, and Health works out a target.</p><a class="sr-btn sr-btn-primary" href="#settings">Set up</a></section>`;
   const actions = `<div class="h-foodacts"><button class="sr-btn sr-btn-primary" id="f-scan" type="button">Scan a barcode</button><button class="sr-btn sr-btn-secondary" id="f-find" type="button">Find a food</button><a class="sr-btn sr-btn-secondary" href="#recipes">Recipes</a></div>`;
+  const row = (i) => `<li class="sr-row" ${i.planned ? 'data-planned=""' : ""}><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${i.planned ? "Planned · " : ""}${esc(amountText(i))} · fat ${g(i.nutrients.fat)}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span>${i.planned && !ahead ? `<button class="sr-btn sr-btn-secondary h-ate" data-ate="${i.id}">Ate it</button>` : ""}<button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`;
   const meals = byMeal(food.log).map((m) => `<section><div class="h-mealhead"><span>${m.label}</span><span>${kcalText(m.total.kcal)} kcal</span></div>
-     <ul class="sr-list">${m.items.map((i) => `<li class="sr-row"><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${esc(amountText(i))} · fat ${g(i.nutrients.fat)}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span><button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`).join("")}</ul></section>`).join("");
+     <ul class="sr-list">${m.items.map(row).join("")}</ul></section>`).join("");
   const empty = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
     : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>`
-    : !food.log.length ? `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged ${isToday ? "yet today" : "that day"}</div>Scan a packet, find a food or pick a recipe. You'll see its calories and fat before you log it.</div>` : "";
+    : !food.log.length ? (ahead
+      ? `<div class="sr-panel sr-empty"><div class="sr-display">Nothing planned yet</div>Find a food or pick a recipe and plan it for this day. You'll see how the day adds up against your target before you eat it.</div>`
+      : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged ${isToday ? "yet today" : "that day"}</div>Scan a packet, find a food or pick a recipe. You'll see its calories and fat before you log it, or plan it for later.</div>`) : "";
   const again = food.recent.length ? `<section><div class="h-mealhead"><span>Eat again</span></div><ul class="sr-list">${food.recent.slice(0, 8).map((f) => `<li class="sr-row"><button class="h-rowbtn" data-food="${f.id}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || "")}${f.brand ? " · " : ""}${kcalText(f.per100.kcal)} kcal per 100 g</div></div></button></li>`).join("")}</ul></section>` : "";
   return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${actions}${empty}${meals}${again}</div>`;
 }
@@ -298,48 +312,102 @@ function openLabel(pre = {}) {
 }
 
 // See it before eating it: the figures for this amount, and what the day would come to.
-function openAmount({ food: f, recipe: r }) {
+// A food's amount is grams, or so many of one of its portions ("2 biscuits"). On today it can be
+// logged or planned; on a day ahead, only planned; on a day gone by, only logged.
+function openAmount({ food: f, recipe: r, unit: startUnit }) {
   const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg);
-  const eaten = addUp(food.date === state.today ? food.log : []);
-  const meal = food.date === state.today ? mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date()))) : "dinner";
+  const ahead = food.date > state.today, isToday = food.date === state.today;
+  const already = addUp(food.log); // eaten and planned: what the day comes to with this added
+  const meal = isToday ? mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date()))) : ahead ? "breakfast" : "dinner";
+  const portions = f ? portionsOf(f) : [];
+  const unit0 = startUnit ?? (portions[0]?.name || "g");
   const amount = f
-    ? `<div class="sr-field"><label for="a-g">How much, in grams</label><input class="sr-input" id="a-g" inputmode="decimal" value="${f.serving_g || 100}"></div>
-       <div class="h-chips">${f.serving_g ? `<button type="button" class="sr-btn sr-btn-secondary" data-g="${f.serving_g}">A serving, ${Math.round(f.serving_g)} g</button>` : ""}<button type="button" class="sr-btn sr-btn-secondary" data-g="100">100 g</button></div>`
+    ? `<div class="h-two"><div class="sr-field"><label for="a-n">How much</label><input class="sr-input" id="a-n" inputmode="decimal" value="${unit0 === "g" ? 100 : 1}"></div>
+         <div class="sr-field"><label for="a-unit">Of</label><select class="sr-select" id="a-unit"><option value="g" ${unit0 === "g" ? "selected" : ""}>grams</option>${portions.map((p) => `<option value="${esc(p.name)}" ${p.name === unit0 ? "selected" : ""}>${esc(p.name)} (${Math.round(p.g * 10) / 10} g)</option>`).join("")}</select></div></div>
+       <p class="sr-help" id="a-grams" style="margin:calc(-1 * var(--s2)) 0 var(--s3)"></p>
+       <button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addp">Add a portion, like one biscuit or a teaspoon</button>`
     : `<div class="sr-field"><label for="a-s">Servings${r.servings ? ` (the recipe makes ${r.servings})` : ""}</label><select class="sr-select" id="a-s">${[0.5, 1, 1.5, 2, 3].map((n) => `<option value="${n}" ${n === 1 ? "selected" : ""}>${amountText({ servings: n })}</option>`).join("")}</select></div>`;
+  const buttons = ahead
+    ? `<button class="sr-btn sr-btn-primary" type="submit" value="plan">Plan it</button>`
+    : isToday ? `<button class="sr-btn sr-btn-secondary" type="submit" value="plan">Plan it</button><button class="sr-btn sr-btn-primary" type="submit" value="log">Log it</button>`
+    : `<button class="sr-btn sr-btn-primary" type="submit" value="log">Log it</button>`;
   showSheet(`${sheetHead(esc(f ? f.name : r.name))}${f?.brand ? `<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(f.brand)}</p>` : ""}
     <form id="amt">${amount}<div class="sr-panel h-before" id="a-out"></div>
     <div class="sr-field"><label for="a-meal">Meal</label><select class="sr-select" id="a-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === meal ? "selected" : ""}>${m.label}</option>`).join("")}</select></div>
     <p class="sr-error" id="a-error" hidden></p>
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button><button class="sr-btn sr-btn-primary" type="submit">Log it</button></div></form>`);
-  const out = sheet.querySelector("#a-out");
-  const figures = () => f ? forGrams(f.per100, Number(sheet.querySelector("#a-g").value.replace(",", ".")) || 0) : forServings(r.per_serving, Number(sheet.querySelector("#a-s").value));
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button>${buttons}</div></form>`);
+  const out = sheet.querySelector("#a-out"), q = (id) => sheet.querySelector(id);
+  const grams = () => gramsFor(f, q("#a-unit").value, q("#a-n").value.replace(",", "."));
+  const figures = () => f ? forGrams(f.per100, grams() || 0) : forServings(r.per_serving, Number(q("#a-s").value));
   const draw = () => {
-    const n = figures(), after = addUp([{ nutrients: eaten }, { nutrients: n }]), left = leaves(eaten.kcal, n.kcal, t?.target);
+    if (f) { const gm = grams(), u = q("#a-unit").value; q("#a-grams").textContent = u === "g" || gm == null ? "" : `${portionText(u, Number(q("#a-n").value.replace(",", ".")))} is ${Math.round(gm * 10) / 10} g.`; }
+    const n = figures(), after = addUp([{ nutrients: already }, { nutrients: n }]), left = leaves(already.kcal, n.kcal, t?.target);
+    const day = isToday ? "today" : ahead ? "that day's plan" : "the day";
     out.innerHTML = n.kcal == null && n.fat == null ? `<p class="sr-help" style="margin:0">This recipe's page gave no figures.</p>`
       : `<div class="h-bigtwo"><div><div class="h-target">${kcalText(n.kcal)}<small> kcal</small></div></div><div><div class="h-target">${g(n.fat)}<small> fat</small></div></div></div>
-         ${left ? `<p class="h-left" ${left.over ? 'data-state="over"' : ""}>${food.date === state.today ? "Today would be " : "That day would be "}${left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal under target`}</p>` : ""}
+         ${left ? `<p class="h-left" ${left.over ? 'data-state="over"' : ""}>${cap(day)} would be ${left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal under target`}</p>` : ""}
          <dl class="h-figs">${["satfat", "sugar", "salt", "fibre", "protein"].map((k) => `<div ${status(after[k], limits[k]) === "over" ? 'data-state="over"' : ""}><dt>${NUTRIENTS.find((x) => x.key === k).label}</dt><dd>${g(n[k])}</dd></div>`).join("")}</dl>
-         ${["fat", "satfat", "sugar", "salt"].some((k) => status(after[k], limits[k]) === "over") ? `<p class="h-left" data-state="over">Takes ${food.date === state.today ? "today" : "the day"} over on ${["fat", "satfat", "sugar", "salt"].filter((k) => status(after[k], limits[k]) === "over").map((k) => NUTRIENTS.find((x) => x.key === k).label.toLowerCase()).join(", ")}.</p>` : ""}`;
+         ${["fat", "satfat", "sugar", "salt"].some((k) => status(after[k], limits[k]) === "over") ? `<p class="h-left" data-state="over">Takes ${day} over on ${["fat", "satfat", "sugar", "salt"].filter((k) => status(after[k], limits[k]) === "over").map((k) => NUTRIENTS.find((x) => x.key === k).label.toLowerCase()).join(", ")}.</p>` : ""}`;
   };
   draw();
-  sheet.querySelector("#amt").addEventListener("input", draw);
-  sheet.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { sheet.querySelector("#a-g").value = b.dataset.g; draw(); }));
-  sheet.querySelector("#amt").addEventListener("submit", async (e) => {
+  q("#amt").addEventListener("input", draw);
+  q("#a-unit")?.addEventListener("change", () => { q("#a-n").value = q("#a-unit").value === "g" ? 100 : 1; draw(); });
+  q("#a-addp")?.addEventListener("click", () => openPortion(f));
+  q("#amt").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const err = sheet.querySelector("#a-error"), btn = e.submitter;
-    const body = { date: food.date, meal: sheet.querySelector("#a-meal").value };
-    if (f) { body.food_id = f.id; body.grams = Number(sheet.querySelector("#a-g").value.replace(",", ".")); if (!(body.grams > 0)) { err.textContent = "Grams as a number, like 150."; err.hidden = false; return; } }
-    else { body.recipe_id = r.id; body.servings = Number(sheet.querySelector("#a-s").value); }
+    const err = q("#a-error"), btn = e.submitter, plan = btn?.value === "plan";
+    const body = { date: food.date, meal: q("#a-meal").value, planned: plan };
+    if (f) {
+      body.food_id = f.id;
+      const u = q("#a-unit").value, n = Number(q("#a-n").value.replace(",", "."));
+      if (!(n > 0)) { err.textContent = u === "g" ? "Grams as a number, like 150." : "How many, as a number, like 2 or 0.5."; err.hidden = false; return; }
+      if (u === "g") body.grams = n; else body.portion = { name: u, count: n };
+    } else { body.recipe_id = r.id; body.servings = Number(q("#a-s").value); }
     btn?.setAttribute("aria-busy", "true");
-    try { const { item } = await send("POST", "/food/log", body); food.log.push(item); closeSheet(); toast(`Logged ${f ? f.name : r.name}.`); if (currentTab() !== "food") location.hash = "#food"; else render(); loadFood(); }
+    try { const { item } = await send("POST", "/food/log", body); food.log.push(item); closeSheet(); toast(`${plan ? "Planned" : "Logged"} ${f ? f.name : r.name}.`); if (currentTab() !== "food") location.hash = "#food"; else render(); loadFood(); }
     catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
   });
+}
+
+// A portion for a food: weigh one, or take the pack's weight over how many are in it.
+function openPortion(f) {
+  showSheet(`${sheetHead("Add a portion")}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(f.name)}</p>
+    <form id="pt"><div class="sr-field"><label for="pt-name">What it's called</label><input class="sr-input" id="pt-name" list="pt-names" autocomplete="off" placeholder="biscuit, teaspoon, handful…" required>
+      <datalist id="pt-names">${PORTION_NAMES.map((p) => `<option value="${p.name}">`).join("")}</datalist></div>
+    <div class="sr-field"><label for="pt-g">One weighs, in grams</label><input class="sr-input" id="pt-g" inputmode="decimal"></div>
+    <p class="sr-help" style="margin:0 0 var(--s2)">Not sure? Work it out from the pack:</p>
+    <div class="h-two"><div class="sr-field"><label for="pt-pack">Pack weight, g</label><input class="sr-input" id="pt-pack" inputmode="decimal"></div>
+      <div class="sr-field"><label for="pt-count">How many in it</label><input class="sr-input" id="pt-count" inputmode="numeric"></div></div>
+    <p class="sr-error" id="pt-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="pt-back">Back</button><button class="sr-btn sr-btn-primary" type="submit">Save portion</button></div></form>`);
+  const q = (id) => sheet.querySelector(id), num = (id) => q(id).value.replace(",", ".");
+  q("#pt-back").addEventListener("click", () => openAmount({ food: f }));
+  q("#pt-name").addEventListener("change", () => { const h = PORTION_NAMES.find((p) => p.name === q("#pt-name").value.trim().toLowerCase()); if (h && !q("#pt-g").value) q("#pt-g").placeholder = `about ${h.hint}`; });
+  const fromPack = () => { const each = perPiece(num("#pt-pack"), num("#pt-count")); if (each) q("#pt-g").value = each; };
+  q("#pt-pack").addEventListener("input", fromPack); q("#pt-count").addEventListener("input", fromPack);
+  q("#pt").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = q("#pt-error"), name = q("#pt-name").value.trim().toLowerCase(), grams = Number(num("#pt-g"));
+    if (!(grams > 0)) { err.textContent = "How much one weighs, in grams, like 12.5."; err.hidden = false; return; }
+    e.submitter?.setAttribute("aria-busy", "true");
+    try {
+      const { food: saved } = await send("POST", `/food/foods/${f.id}/portions`, { name, g: grams });
+      food.recent = food.recent.map((x) => (x.id === saved.id ? saved : x));
+      openAmount({ food: saved, unit: name });
+    } catch (x) { err.textContent = x.message; err.hidden = false; e.submitter?.removeAttribute("aria-busy"); }
+  });
+  q("#pt-name").focus();
 }
 
 function wireFood() {
   document.getElementById("f-scan")?.addEventListener("click", openScan);
   document.getElementById("f-find")?.addEventListener("click", openFind);
-  const shift = (days) => { const d = new Date(food.date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + days); const iso = d.toISOString().slice(0, 10); if (iso <= state.today) { food.log = []; loadFood(iso); render(); } };
+  const shift = (days) => { const iso = plusDays(food.date, days); if (iso <= plusDays(state.today, PLAN_DAYS)) { food.log = []; loadFood(iso); render(); } };
+  $app.querySelectorAll("[data-ate]").forEach((b) => b.addEventListener("click", async () => {
+    b.setAttribute("aria-busy", "true");
+    try { const { item } = await send("PATCH", `/food/log/${b.dataset.ate}`, { planned: false }); food.log = food.log.map((i) => (i.id === item.id ? item : i)); render(); toast(`Ate ${item.name}.`); }
+    catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
+  }));
   document.getElementById("f-prev")?.addEventListener("click", () => shift(-1));
   document.getElementById("f-next")?.addEventListener("click", () => shift(1));
   $app.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
@@ -431,7 +499,12 @@ function trendsView() {
       ${chart({ id, limit, unit, points: s.map((p) => ({ value: p.value, over: limit && p.value > limit, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${Math.round(p.value).toLocaleString("en-GB")} ${unit}`}` })), labels: edgeLabels(s, (p) => shortDay(p.date)) })}
       ${table(["Day", label], s.filter((p) => p.value != null).map((p) => [shortDay(p.date), Math.round(p.value)]))}</section>`;
   };
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${sitting}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  const stepRows = Object.entries(state.steps ?? {}).map(([date, steps]) => ({ date, steps }));
+  const st = daily(stepRows, "steps", from, to), stSum = summary(st);
+  const stepsPanel = `<section class="sr-panel"><div class="sr-panel-head"><span>Steps, a day</span><span class="h-muted">${stSum.days ? `average ${Math.round(stSum.average).toLocaleString("en-GB")}` : "none yet"}</span></div>
+    ${stSum.days ? chart({ id: "c-steps", points: st.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value == null ? "no count" : p.value.toLocaleString("en-GB") + " steps"}` })), labels: edgeLabels(st, (p) => shortDay(p.date)) }) + table(["Day", "Steps"], st.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value.toLocaleString("en-GB")]))
+      : `<p class="sr-help" style="margin:0">Steps come from your phone through the Drive app. <a class="h-link" href="#settings">Set it up in Settings</a>.</p>`}</section>`;
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -462,9 +535,18 @@ function settingsView() {
       ${num("s-own", "Or set your own, kcal", p.own_target, "Leave empty to use the estimate.")}
       <p class="sr-help">An estimate (Mifflin–St Jeor), never below what your body burns at rest.</p>
     </section>
+    <section class="sr-panel"><div class="sr-panel-head"><span>Steps from your phone</span></div>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. The Drive app reads the daily totals and sends them here. On the phone, with the Drive app installed (version 1.6 or later), tap this once, then allow steps in its Settings.</p>
+      ${lastSteps()}
+      <a class="sr-btn sr-btn-secondary" id="s-drive" href="#settings">Send key to the Drive app</a>
+    </section>
     <p class="sr-error" id="s-error" hidden></p>
     <div class="h-actions"><a class="sr-btn sr-btn-quiet" href="#today">Cancel</a><button class="sr-btn sr-btn-primary" type="submit">Save</button></div>
   </form>`;
+}
+function lastSteps() {
+  const last = Object.keys(state.steps ?? {}).sort().pop();
+  return `<p class="sr-help" style="margin:0 0 var(--s3)">${last ? `Last count: ${esc(formatDate(last))}, ${state.steps[last].toLocaleString("en-GB")} steps.` : "No steps have arrived yet."}</p>`;
 }
 function readSettings() {
   const v = (id) => document.getElementById(id)?.value ?? "";
@@ -558,6 +640,14 @@ function render() {
       await send("POST", "/scores", { date: state.today, sleep: sleep === "" ? null : Number(sleep), stress: stress === "" ? null : Number(stress) });
       toast("Saved to today's Journal."); await load();
     } catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
+  });
+  // The key goes to the Drive app on this phone by an app link; it never leaves the phone this way.
+  document.getElementById("s-drive")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    const key = store.getItem("health.key");
+    if (!key) { toast("Connect this device first."); return; }
+    if (!/Android/i.test(navigator.userAgent)) { toast("Do this on the phone, in Chrome."); return; }
+    location.href = "drivemode://health?k=" + encodeURIComponent(key);
   });
   const form = document.getElementById("settings");
   if (form) {

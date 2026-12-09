@@ -50,6 +50,10 @@
 .h-mealhead span+span{color:var(--ink-2);font-weight:400}
 .h-x{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border:0;background:none;color:var(--ink-2);font-size:var(--t-lg);border-radius:50%;cursor:pointer;text-decoration:none}
 .h-x:hover{background:var(--accent-soft);color:var(--accent)}
+.sr-row[data-planned] .sr-row-main{color:var(--ink-2)}
+.sr-row[data-planned] .sr-row-end{color:var(--ink-2)}
+.h-ate{flex:none;min-height:var(--tap);padding:0 var(--s3);font-size:var(--t-sm)}
+.h-addportion{padding-left:0;padding-right:0;margin:0 0 var(--s3);font-size:var(--t-sm)}
 .h-rowbtn{all:unset;display:flex;flex:1;min-width:0;cursor:pointer;min-height:var(--tap);align-items:center}
 .h-rowbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
 .h-scan video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r-md);background:var(--surface-2)}
@@ -72,6 +76,7 @@
 .h-table table{width:100%;border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
 .h-table th{text-align:left;color:var(--ink-2);font-weight:600} .h-table td,.h-table th{padding:var(--s1) var(--s2) var(--s1) 0;border-bottom:1px solid var(--line)}
 a.sr-btn{text-decoration:none}
+.h-stats4{grid-template-columns:repeat(2,1fr)}
 [hidden]{display:none!important}
 </style>
 </head>
