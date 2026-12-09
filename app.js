@@ -1,6 +1,7 @@
-// Health v0.2: day cards from the Open Brain Journal, and logging back into it.
+// Health v0.3: day cards from the Open Brain Journal, logging back into it, and food.
 import { dayTitle, formatDate, shortDate, rollAround, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
+import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
 const FROM = "2026-09-01";
@@ -150,13 +151,209 @@ function movesView() {
   return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body">${timer}${list}</div>`;
 }
 
-// --- Food: the target for now; logging food is v0.3 ---
+// --- Food: the day's food against the target, scanning, searching, recipes ---
+const food = { date: null, log: [], recent: [], recipes: [], loading: false, error: null };
+const kcalText = (n) => (n == null ? "—" : Math.round(n).toLocaleString("en-GB"));
+const g = (n) => (n == null ? "—" : `${Math.round(n * 10) / 10} g`);
+
+async function loadFood(date = food.date || state.today) {
+  food.date = date; food.loading = true;
+  try { Object.assign(food, await send("GET", `/food?date=${date}`), { loading: false, error: null }); }
+  catch (x) { food.loading = false; food.error = x.message; }
+  if (["food", "recipes"].includes(currentTab())) render();
+}
+function foodTarget() { return calorieTarget(state.profile, state.today); }
+function meter(value, limit) {
+  const st = status(value, limit);
+  const pct = limit?.value ? Math.min(100, Math.round(((value || 0) / limit.value) * 100)) : 0;
+  return `<div class="sr-meter" ${st === "over" ? 'data-state="over"' : ""} role="meter" aria-valuemin="0" aria-valuemax="${limit?.value ?? 0}" aria-valuenow="${Math.round(value || 0)}"><span style="width:${pct}%"></span></div>`;
+}
+function figuresGrid(sum, limits, keys) {
+  return `<dl class="h-figs">${keys.map((k) => {
+    const n = NUTRIENTS.find((x) => x.key === k), l = limits[k], v = sum[k];
+    const st = status(v, l);
+    return `<div ${st === "over" ? 'data-state="over"' : ""}><dt>${n.label}</dt><dd>${v == null ? "—" : `${Math.round(v * 10) / 10}`}<small> ${l?.kind === "aim" ? "aim" : "of"} ${l?.value ?? "—"} ${n.unit}</small></dd></div>`;
+  }).join("")}</dl>`;
+}
+
 function foodView() {
-  const t = calorieTarget(state.profile, state.today);
-  const target = t
-    ? `<section class="sr-panel"><div class="sr-panel-head"><span>Your daily target</span><a class="h-link" href="#settings">Change</a></div><div class="h-target">${t.target.toLocaleString("en-GB")}<small> kcal a day</small></div>${t.own ? `<p class="sr-help">Your own figure.</p>` : `<p class="sr-help">Estimated from your settings: about ${t.maintain.toLocaleString("en-GB")} kcal keeps you steady.</p>`}</section>`
+  if (food.date == null) { food.date = state.today; loadFood(); }
+  const t = foodTarget();
+  const limits = dayLimits(t?.target, state.profile?.weight_kg);
+  const sum = addUp(food.log);
+  const left = leaves(sum.kcal, 0, t?.target);
+  const isToday = food.date === state.today;
+  const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${isToday ? "Today" : esc(formatDate(food.date))}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${isToday ? "disabled" : ""}>›</button></div>`;
+  const top = t
+    ? `<section class="sr-panel"><div class="sr-panel-head"><span>Calories</span><a class="h-link" href="#settings">Target ${kcalText(t.target)}</a></div>
+        <div class="h-target">${kcalText(sum.kcal ?? 0)}<small> kcal eaten</small></div>${meter(sum.kcal, limits.kcal)}
+        <p class="h-left" ${left?.over ? 'data-state="over"' : ""}>${left ? (left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal left`) : ""}</p>
+        <div class="h-fatline"><span>Fat ${g(sum.fat ?? 0)} <small>of ${limits.fat.value} g</small></span></div>${meter(sum.fat, limits.fat)}
+        ${figuresGrid(sum, limits, ["satfat", "sugar", "salt", "fibre", "protein"])}</section>`
     : `<section class="sr-panel"><div class="sr-panel-head"><span>Your daily target</span></div><p class="sr-help" style="margin:0 0 var(--s3)">Add your height, weight, age and how active you are, and Health works out a target.</p><a class="sr-btn sr-btn-primary" href="#settings">Set up</a></section>`;
-  return `<header class="sr-appbar"><h1>Food</h1></header><div class="h-body">${target}<div class="sr-panel sr-empty"><div class="sr-display">Coming next</div>Scan barcodes, weigh food, see a meal's calories and fat before you eat it, and keep recipes. Version 0.3.</div></div>`;
+  const actions = `<div class="h-foodacts"><button class="sr-btn sr-btn-primary" id="f-scan" type="button">Scan a barcode</button><button class="sr-btn sr-btn-secondary" id="f-find" type="button">Find a food</button><a class="sr-btn sr-btn-secondary" href="#recipes">Recipes</a></div>`;
+  const meals = byMeal(food.log).map((m) => `<section><div class="h-mealhead"><span>${m.label}</span><span>${kcalText(m.total.kcal)} kcal</span></div>
+     <ul class="sr-list">${m.items.map((i) => `<li class="sr-row"><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${esc(amountText(i))} · fat ${g(i.nutrients.fat)}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span><button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`).join("")}</ul></section>`).join("");
+  const empty = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
+    : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>`
+    : !food.log.length ? `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged ${isToday ? "yet today" : "that day"}</div>Scan a packet, find a food or pick a recipe. You'll see its calories and fat before you log it.</div>` : "";
+  const again = food.recent.length ? `<section><div class="h-mealhead"><span>Eat again</span></div><ul class="sr-list">${food.recent.slice(0, 8).map((f) => `<li class="sr-row"><button class="h-rowbtn" data-food="${f.id}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || "")}${f.brand ? " · " : ""}${kcalText(f.per100.kcal)} kcal per 100 g</div></div></button></li>`).join("")}</ul></section>` : "";
+  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${actions}${empty}${meals}${again}</div>`;
+}
+
+function recipesView() {
+  if (food.date == null) { food.date = state.today; loadFood(); }
+  const list = food.recipes.length
+    ? `<ul class="sr-list">${food.recipes.map((r) => `<li class="sr-row"><button class="h-rowbtn" data-recipe="${r.id}"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${r.per_serving?.kcal != null ? `${kcalText(r.per_serving.kcal)} kcal · fat ${g(r.per_serving.fat)} a serving` : "No figures on the page"}${r.source_name ? " · " + esc(r.source_name) : ""}</div></div></button>${r.url ? `<a class="h-x" href="${esc(r.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(r.name)}">↗</a>` : ""}</li>`).join("")}</ul>`
+    : `<div class="sr-panel sr-empty"><div class="sr-display">No recipes yet</div>Paste a link to a recipe, from RecipeTin Eats or any recipe site, and Health reads its servings and figures.</div>`;
+  return `<header class="sr-appbar"><h1>Recipes</h1><a class="sr-btn sr-btn-quiet" href="#food">Food</a></header><div class="h-body">
+    <form class="sr-panel" id="r-add"><div class="sr-field"><label for="r-url">Add from a link</label><input class="sr-input" id="r-url" type="url" inputmode="url" placeholder="https://www.recipetineats.com/…" required></div>
+    <p class="sr-error" id="r-error" hidden></p><div class="h-actions"><button class="sr-btn sr-btn-primary" type="submit">Add recipe</button></div></form>${list}</div>`;
+}
+
+// The sheet, in food modes. Reuses #sheet; the camera is stopped whenever it closes.
+let camera = null, scanTimer = null;
+function stopCamera() { clearInterval(scanTimer); scanTimer = null; camera?.getTracks().forEach((t) => t.stop()); camera = null; }
+function showSheet(html) { sheet.innerHTML = html; sheet.hidden = scrim.hidden = false; sheet.querySelector("#sheet-close")?.addEventListener("click", closeSheet); }
+const sheetHead = (title) => `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">${title}</h2>`;
+
+async function openScan() {
+  showSheet(`${sheetHead("Scan a barcode")}<div class="h-scan"><video id="s-video" playsinline muted></video><p class="sr-help" id="s-status">Starting the camera…</p></div>
+    <form id="s-manual"><div class="sr-field"><label for="s-code">Or type the number under the barcode</label><input class="sr-input" id="s-code" inputmode="numeric" autocomplete="off"></div>
+    <p class="sr-error" id="s-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button class="sr-btn sr-btn-primary" type="submit">Look it up</button></div></form>`);
+  sheet.querySelector("#s-manual").addEventListener("submit", (e) => { e.preventDefault(); lookUp(sheet.querySelector("#s-code").value.trim()); });
+  const status = sheet.querySelector("#s-status");
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) { status.textContent = "This browser can't read barcodes with the camera. Type the number instead."; sheet.querySelector("#s-video").hidden = true; return; }
+  try {
+    const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+    camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    const video = sheet.querySelector("#s-video"); video.srcObject = camera; await video.play();
+    status.textContent = "Hold the barcode inside the frame.";
+    scanTimer = setInterval(async () => {
+      try { const [hit] = await detector.detect(video); if (hit?.rawValue) { stopCamera(); lookUp(hit.rawValue); } } catch {}
+    }, 300);
+  } catch { status.textContent = "The camera is off for this page. Allow it in Chrome, or type the number."; sheet.querySelector("#s-video").hidden = true; }
+}
+
+async function lookUp(code) {
+  const err = sheet.querySelector("#s-error");
+  if (!/^\d{8}$|^\d{12,14}$/.test(code)) { if (err) { err.textContent = "A barcode is 8 or 13 digits."; err.hidden = false; } return; }
+  const status = sheet.querySelector("#s-status"); if (status) status.textContent = `Looking up ${code}…`;
+  try {
+    const { food: f } = await send("GET", `/food/barcode/${code}`);
+    if (f) openAmount({ food: f }); else openLabel({ barcode: code, why: "Open Food Facts doesn't know this one. Type it in from the label once and Health keeps it." });
+  } catch (x) { if (err) { err.textContent = x.message; err.hidden = false; } }
+}
+
+function openFind() {
+  showSheet(`${sheetHead("Find a food")}<form id="q-form"><div class="sr-field"><label for="q">Search</label><input class="sr-input" id="q" type="search" autocomplete="off" placeholder="Porridge oats, banana…"></div></form>
+    <div id="q-out"></div><p class="sr-error" id="q-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button type="button" class="sr-btn sr-btn-secondary" id="q-label">Type one from a label</button></div>`);
+  const out = sheet.querySelector("#q-out"), input = sheet.querySelector("#q");
+  sheet.querySelector("#q-label").addEventListener("click", () => openLabel({ name: input.value.trim() }));
+  sheet.querySelector("#q-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = sheet.querySelector("#q-error"); err.hidden = true;
+    out.innerHTML = `<div class="sr-panel sr-skel" style="height:120px"></div>`;
+    try {
+      const { saved, found } = await send("GET", `/food/search?q=${encodeURIComponent(input.value.trim())}`);
+      const row = (f, i, src) => `<li class="sr-row"><button class="h-rowbtn" data-pick="${src}:${i}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || (src === "saved" ? "Saved" : "Open Food Facts"))} · ${kcalText(f.per100.kcal)} kcal, fat ${g(f.per100.fat)} per 100 g</div></div></button></li>`;
+      out.innerHTML = saved.length || found.length
+        ? `<ul class="sr-list">${saved.map((f, i) => row(f, i, "saved")).join("")}${found.map((f, i) => row(f, i, "found")).join("")}</ul>`
+        : `<p class="sr-help">Nothing found. Type it in from the label instead.</p>`;
+      out.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", async () => {
+        const [src, i] = b.dataset.pick.split(":");
+        let f = (src === "saved" ? saved : found)[Number(i)];
+        if (!f.id) { b.setAttribute("aria-busy", "true"); try { f = (await send("POST", "/food/foods", f)).food; } catch (x) { err.textContent = x.message; err.hidden = false; return; } }
+        openAmount({ food: f });
+      }));
+    } catch (x) { out.innerHTML = ""; err.textContent = x.message; err.hidden = false; }
+  });
+  input.focus();
+}
+
+function openLabel(pre = {}) {
+  const field = (id, label, mode = "decimal") => `<div class="sr-field"><label for="${id}">${label}</label><input class="sr-input" id="${id}" inputmode="${mode}"></div>`;
+  showSheet(`${sheetHead("From the label")}${pre.why ? `<p class="sr-notice">${esc(pre.why)}</p>` : ""}<form id="lb">
+    <div class="sr-field"><label for="lb-name">Name</label><input class="sr-input" id="lb-name" value="${esc(pre.name || "")}" required></div>
+    <p class="sr-help" style="margin:0 0 var(--s3)">Per 100 g, as the label's first column says.</p>
+    <div class="h-two">${field("lb-kcal", "Calories, kcal")}${field("lb-fat", "Fat, g")}</div>
+    <div class="h-two">${field("lb-satfat", "Saturates, g")}${field("lb-carbs", "Carbohydrate, g")}</div>
+    <div class="h-two">${field("lb-sugar", "Sugars, g")}${field("lb-fibre", "Fibre, g")}</div>
+    <div class="h-two">${field("lb-protein", "Protein, g")}${field("lb-salt", "Salt, g")}</div>
+    ${field("lb-serving", "A serving, g (if the pack says)")}
+    <p class="sr-error" id="lb-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button class="sr-btn sr-btn-primary" type="submit">Save food</button></div></form>`);
+  sheet.querySelector("#lb").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = (id) => sheet.querySelector("#lb-" + id).value.trim().replace(",", ".");
+    const err = sheet.querySelector("#lb-error");
+    const per100 = {}; for (const k of ["kcal", "fat", "satfat", "carbs", "sugar", "fibre", "protein", "salt"]) if (v(k) !== "") per100[k] = Number(v(k));
+    if (!Number.isFinite(per100.kcal)) { err.textContent = "Calories per 100 g are needed."; err.hidden = false; return; }
+    try { const { food: f } = await send("POST", "/food/foods", { name: v("name"), barcode: pre.barcode || null, per100, serving_g: v("serving") || null }); openAmount({ food: f }); }
+    catch (x) { err.textContent = x.message; err.hidden = false; }
+  });
+}
+
+// See it before eating it: the figures for this amount, and what the day would come to.
+function openAmount({ food: f, recipe: r }) {
+  const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg);
+  const eaten = addUp(food.date === state.today ? food.log : []);
+  const meal = food.date === state.today ? mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date()))) : "dinner";
+  const amount = f
+    ? `<div class="sr-field"><label for="a-g">How much, in grams</label><input class="sr-input" id="a-g" inputmode="decimal" value="${f.serving_g || 100}"></div>
+       <div class="h-chips">${f.serving_g ? `<button type="button" class="sr-btn sr-btn-secondary" data-g="${f.serving_g}">A serving, ${Math.round(f.serving_g)} g</button>` : ""}<button type="button" class="sr-btn sr-btn-secondary" data-g="100">100 g</button></div>`
+    : `<div class="sr-field"><label for="a-s">Servings${r.servings ? ` (the recipe makes ${r.servings})` : ""}</label><select class="sr-select" id="a-s">${[0.5, 1, 1.5, 2, 3].map((n) => `<option value="${n}" ${n === 1 ? "selected" : ""}>${amountText({ servings: n })}</option>`).join("")}</select></div>`;
+  showSheet(`${sheetHead(esc(f ? f.name : r.name))}${f?.brand ? `<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(f.brand)}</p>` : ""}
+    <form id="amt">${amount}<div class="sr-panel h-before" id="a-out"></div>
+    <div class="sr-field"><label for="a-meal">Meal</label><select class="sr-select" id="a-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === meal ? "selected" : ""}>${m.label}</option>`).join("")}</select></div>
+    <p class="sr-error" id="a-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button><button class="sr-btn sr-btn-primary" type="submit">Log it</button></div></form>`);
+  const out = sheet.querySelector("#a-out");
+  const figures = () => f ? forGrams(f.per100, Number(sheet.querySelector("#a-g").value.replace(",", ".")) || 0) : forServings(r.per_serving, Number(sheet.querySelector("#a-s").value));
+  const draw = () => {
+    const n = figures(), after = addUp([{ nutrients: eaten }, { nutrients: n }]), left = leaves(eaten.kcal, n.kcal, t?.target);
+    out.innerHTML = n.kcal == null && n.fat == null ? `<p class="sr-help" style="margin:0">This recipe's page gave no figures.</p>`
+      : `<div class="h-bigtwo"><div><div class="h-target">${kcalText(n.kcal)}<small> kcal</small></div></div><div><div class="h-target">${g(n.fat)}<small> fat</small></div></div></div>
+         ${left ? `<p class="h-left" ${left.over ? 'data-state="over"' : ""}>${food.date === state.today ? "Today would be " : "That day would be "}${left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal under target`}</p>` : ""}
+         <dl class="h-figs">${["satfat", "sugar", "salt", "fibre", "protein"].map((k) => `<div ${status(after[k], limits[k]) === "over" ? 'data-state="over"' : ""}><dt>${NUTRIENTS.find((x) => x.key === k).label}</dt><dd>${g(n[k])}</dd></div>`).join("")}</dl>
+         ${["fat", "satfat", "sugar", "salt"].some((k) => status(after[k], limits[k]) === "over") ? `<p class="h-left" data-state="over">Takes ${food.date === state.today ? "today" : "the day"} over on ${["fat", "satfat", "sugar", "salt"].filter((k) => status(after[k], limits[k]) === "over").map((k) => NUTRIENTS.find((x) => x.key === k).label.toLowerCase()).join(", ")}.</p>` : ""}`;
+  };
+  draw();
+  sheet.querySelector("#amt").addEventListener("input", draw);
+  sheet.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { sheet.querySelector("#a-g").value = b.dataset.g; draw(); }));
+  sheet.querySelector("#amt").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = sheet.querySelector("#a-error"), btn = e.submitter;
+    const body = { date: food.date, meal: sheet.querySelector("#a-meal").value };
+    if (f) { body.food_id = f.id; body.grams = Number(sheet.querySelector("#a-g").value.replace(",", ".")); if (!(body.grams > 0)) { err.textContent = "Grams as a number, like 150."; err.hidden = false; return; } }
+    else { body.recipe_id = r.id; body.servings = Number(sheet.querySelector("#a-s").value); }
+    btn?.setAttribute("aria-busy", "true");
+    try { const { item } = await send("POST", "/food/log", body); food.log.push(item); closeSheet(); toast(`Logged ${f ? f.name : r.name}.`); if (currentTab() !== "food") location.hash = "#food"; else render(); loadFood(); }
+    catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
+  });
+}
+
+function wireFood() {
+  document.getElementById("f-scan")?.addEventListener("click", openScan);
+  document.getElementById("f-find")?.addEventListener("click", openFind);
+  const shift = (days) => { const d = new Date(food.date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + days); const iso = d.toISOString().slice(0, 10); if (iso <= state.today) { food.log = []; loadFood(iso); render(); } };
+  document.getElementById("f-prev")?.addEventListener("click", () => shift(-1));
+  document.getElementById("f-next")?.addEventListener("click", () => shift(1));
+  $app.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
+    const item = food.log.find((i) => i.id === b.dataset.remove);
+    try { await send("DELETE", `/food/log/${item.id}`); food.log = food.log.filter((i) => i !== item); render(); toast(`Removed ${item.name}.`); } catch (x) { toast(x.message); }
+  }));
+  $app.querySelectorAll("[data-food]").forEach((b) => b.addEventListener("click", () => openAmount({ food: food.recent.find((f) => f.id === b.dataset.food) })));
+  $app.querySelectorAll("[data-recipe]").forEach((b) => b.addEventListener("click", () => openAmount({ recipe: food.recipes.find((r) => r.id === b.dataset.recipe) })));
+  document.getElementById("r-add")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = document.getElementById("r-error"), btn = e.submitter;
+    btn?.setAttribute("aria-busy", "true"); err.hidden = true;
+    try { const { recipe } = await send("POST", "/recipes", { url: document.getElementById("r-url").value.trim() }); food.recipes = [recipe, ...food.recipes.filter((r) => r.id !== recipe.id)]; render(); toast(`Saved ${recipe.name}.`); }
+    catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
+  });
 }
 
 // --- Settings ---
@@ -223,7 +420,7 @@ function openSheet(pre = {}) {
   sheet.hidden = scrim.hidden = false;
   sheet.querySelector(`[data-kind="${sheetKind}"]`).focus();
 }
-function closeSheet() { sheet.hidden = scrim.hidden = true; add.focus(); }
+function closeSheet() { stopCamera(); sheet.hidden = scrim.hidden = true; add.focus(); }
 
 async function submitLog(e) {
   e.preventDefault();
@@ -246,15 +443,18 @@ async function submitLog(e) {
 }
 
 // --- render and wire up ---
+function currentTab() { return (location.hash.slice(1) || "today").split("&")[0]; }
 function render() {
-  const tab = (location.hash.slice(1) || "today").split("&")[0];
-  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const tab = currentTab();
+  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (tab === "recipes" ? "food" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
   $app.innerHTML = tab === "moves" ? movesView()
     : tab === "food" ? foodView()
+    : tab === "recipes" ? recipesView()
     : tab === "settings" ? settingsView()
     : tab === "trends" ? `<header class="sr-appbar"><h1>Trends</h1></header><div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">Coming next</div>Weeks and months of swims, sitting, sleep, stress and calories. Version 0.4.</div></div>`
     : todayView();
+  wireFood();
   document.getElementById("newer")?.addEventListener("click", () => { state.index = Math.max(0, state.index - 1); render(); });
   document.getElementById("older")?.addEventListener("click", () => { state.index = Math.min(state.days.length - 1, state.index + 1); render(); });
   $app.querySelectorAll(".sr-roll a[data-date]").forEach((a) => a.addEventListener("click", (e) => {
@@ -297,7 +497,7 @@ function render() {
   });
 }
 
-add.addEventListener("click", () => openSheet());
+add.addEventListener("click", () => (["food", "recipes"].includes(currentTab()) ? openFind() : openSheet()));
 scrim.addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
 document.addEventListener("keydown", (e) => {
