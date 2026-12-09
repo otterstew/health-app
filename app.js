@@ -59,14 +59,14 @@ function todayView() {
     return `<div class="sr-hero sr-skel" style="border-radius:0 0 var(--r-lg) var(--r-lg)"></div><div class="h-body"><div class="sr-skel" style="height:24px;width:70%"></div><div class="sr-skel" style="height:72px"></div></div>`;
   }
   if (state.error === "nokey" || state.error === "badkey") {
-    return `<div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">Connect this phone</div>${state.error === "badkey" ? "The saved key was refused. " : ""}Open your connect link once and your Journal days appear here.</div></div>`;
+    return `<div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">Connect this device</div>${state.error === "badkey" ? "The saved key was refused. " : ""}Open your connect link once and your Journal days appear here.</div></div>`;
   }
   if (!state.days.length) {
     return `<div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">No Journal days yet</div>Days you write in the Journal appear here.</div></div>`;
   }
   const day = state.days[state.index];
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
-  const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this phone.</p>` : "";
+  const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
   const m = day.meditation;
   const stats = `<div class="sr-stats">${stat(m?.minutes, " min", "Meditation")}${stat(day.sleep, "/10", "Sleep")}${day.stress != null ? stat(day.stress, "/10", "Stress") : stat(null, "", "kcal so far")}</div>`;
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
