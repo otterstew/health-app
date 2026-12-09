@@ -24,6 +24,16 @@
 .h-totals{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s3)}
 .sr-roll a{display:grid;place-items:center;text-decoration:none}
 .h-roll-day{font-size:var(--t-sm);font-weight:600;color:var(--ink-2)}
+.h-kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);margin-bottom:var(--s4)}
+.h-kinds .sr-btn{padding:0 var(--s2)}
+.h-kinds .sr-btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.h-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s3)}
+.h-two .sr-input,.h-two .sr-select{width:100%;min-width:0;box-sizing:border-box}
+.h-body .sr-select,.h-body .sr-input,.sr-sheet .sr-select{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.h-actions{display:flex;gap:var(--s3);justify-content:flex-end;margin-top:var(--s2)}
+.h-target{font-size:var(--t-2xl);font-weight:700}
+.h-target small{font-size:var(--t-sm);font-weight:400;color:var(--ink-2)}
+.h-link{color:var(--accent);font-weight:600}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -37,11 +47,8 @@
 </nav>
 <button class="sr-fab" id="add" aria-label="Log something"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <div class="sr-scrim" id="scrim" hidden></div>
-<section class="sr-sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
-  <h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">Log something</h2>
-  <p class="sr-notice">Logging arrives in the next version: a swim, sauna or meditation, written into that day's Journal too. For now, write it in the Journal as before and it shows up here.</p>
-  <p style="margin-top:var(--s4)"><button class="sr-btn sr-btn-secondary" id="sheet-close">Close</button></p>
-</section>
+<section class="sr-sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden></section>
+<div class="sr-toast" id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
