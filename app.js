@@ -1,6 +1,7 @@
-// Health v0.3: day cards from the Open Brain Journal, logging back into it, and food.
+// Health v0.4: day cards from the Open Brain Journal, logging back into it, food, and trends.
 import { dayTitle, formatDate, shortDate, rollAround, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
+import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -356,6 +357,92 @@ function wireFood() {
   });
 }
 
+// --- Trends: weeks of moving and sitting, days of sleep, stress and food ---
+const trends = { range: store.getItem("health.range") || "4w", food: null, foodFrom: null, error: null };
+async function loadTrendFood(from) {
+  if ((trends.foodFrom && trends.foodFrom <= from) || trends.asked === from) return;
+  trends.asked = from; // once per range, so a failure doesn't ask again on every render
+  try { trends.food = (await send("GET", `/food/days?from=${from}`)).days; trends.foodFrom = from; trends.error = null; }
+  catch (x) { trends.error = x.message; }
+  if (currentTab() === "trends") render();
+}
+
+// One bar chart, one series, one axis. Bars over a limit are amber and the count is said in words.
+const W = 326, H = 120, PAD_L = 34, PAD_B = 18;
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+function barPath(x, y, w, h) {
+  const r = Math.min(4, w / 2, h);
+  const base = y + h;
+  return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`;
+}
+function chart({ id, points, max, limit, unit, kind = "bar", labels }) {
+  const top = Math.max(max ?? 0, limit ?? 0, ...points.map((p) => p.value ?? 0)) || 1;
+  const yOf = (v) => (H - PAD_B) - ((v / top) * (H - PAD_B - 6));
+  const step = (W - PAD_L) / points.length, gap = Math.min(4, Math.max(2, step * 0.25)), bw = Math.max(1.5, step - gap);
+  const marks = points.map((p, i) => {
+    const x = PAD_L + i * step + gap / 2, tip = esc(p.tip ?? `${p.label}: ${p.value ?? "—"}`);
+    if (p.value == null) return `<rect class="h-hit" x="${x - gap / 2}" y="0" width="${step}" height="${H - PAD_B}" data-tip="${tip}"></rect>`;
+    const mark = kind === "dot"
+      ? `<circle class="h-dot" cx="${x + bw / 2}" cy="${yOf(p.value)}" r="4"></circle>`
+      : `<path class="h-bar${p.over ? " over" : ""}" d="${barPath(x, yOf(p.value), bw, (H - PAD_B) - yOf(p.value))}"></path>`;
+    return `${mark}<rect class="h-hit" x="${x - gap / 2}" y="0" width="${step}" height="${H - PAD_B}" data-tip="${tip}"></rect>`;
+  }).join("");
+  // The limit is a tick on the y-axis, so its label never sits on the bars.
+  const lim = limit ? `<line class="h-limit" x1="${PAD_L}" x2="${W}" y1="${yOf(limit)}" y2="${yOf(limit)}"></line><text class="h-axis h-axis-lim" x="${PAD_L - 6}" y="${yOf(limit) + 4}" text-anchor="end">${esc(Math.round(limit).toLocaleString("en-GB"))}</text>` : "";
+  const showTop = !limit || Math.abs(yOf(top) - yOf(limit)) > 12;
+  const xl = (labels ?? []).map(([i, t]) => `<text class="h-axis" x="${PAD_L + i * step + step / 2}" y="${H - 4}" text-anchor="middle">${esc(t)}</text>`).join("");
+  return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(points.length + " points; tap a bar for its figure")}">
+    <line class="h-base" x1="${PAD_L}" x2="${W}" y1="${H - PAD_B}" y2="${H - PAD_B}"></line>
+    ${showTop ? `<text class="h-axis" x="${PAD_L - 6}" y="${yOf(top) + 4}" text-anchor="end">${esc(Math.round(top).toLocaleString("en-GB"))}</text>` : ""}
+    <text class="h-axis" x="${PAD_L - 6}" y="${H - PAD_B + 4}" text-anchor="end">0</text>${lim}${marks}${xl}</svg>
+    <p class="h-readout" data-for="${id}" aria-live="polite">&nbsp;</p>`;
+}
+const edgeLabels = (pts, fmt) => pts.length ? [[0, fmt(pts[0])], [Math.floor((pts.length - 1) / 2), fmt(pts[Math.floor((pts.length - 1) / 2)])], [pts.length - 1, fmt(pts[pts.length - 1])]] : [];
+function table(head, rows) {
+  return `<details class="h-table"><summary>Show as a table</summary><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
+}
+
+function trendsView() {
+  const to = state.today, from = rangeFrom(to, trends.range);
+  loadTrendFood(from);
+  const weeks = weekly(state.days, from, to);
+  const wk = (w) => `w/c ${shortDay(w.week)}`;
+  const swims = weeks.reduce((a, w) => a + w.swims, 0), classes = weeks.reduce((a, w) => a + w.classes, 0), saunas = weeks.reduce((a, w) => a + w.saunas, 0);
+  const seg = `<div class="sr-seg" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r.id}" aria-pressed="${r.id === trends.range}">${r.label}</button>`).join("")}</div>`;
+  const moving = `<section class="sr-panel"><div class="sr-panel-head"><span>Moving, minutes a week</span></div>
+    <p class="h-sum">${swims} swim${swims === 1 ? "" : "s"}, ${classes} class${classes === 1 ? "" : "es"}, ${saunas} sauna${saunas === 1 ? "" : "s"}</p>
+    ${chart({ id: "c-move", points: weeks.map((w) => ({ value: w.days ? w.active_minutes : null, tip: `${wk(w)}: ${w.active_minutes} min · ${plural(w.swims, "swim")}, ${plural(w.classes, "class", "classes")}, ${plural(w.saunas, "sauna")}` })), unit: "min", labels: edgeLabels(weeks, wk) })}
+    ${table(["Week", "Minutes", "Swims", "Classes", "Saunas"], weeks.map((w) => [shortDay(w.week), w.active_minutes, w.swims, w.classes, w.saunas]))}</section>`;
+  const sitting = `<section class="sr-panel"><div class="sr-panel-head"><span>Sitting, minutes a week</span>${weeks.some((w) => w.meditation_minutes) ? "" : `<span class="h-muted">none in this range</span>`}</div>
+    ${chart({ id: "c-sit", points: weeks.map((w) => ({ value: w.days ? w.meditation_minutes : null, tip: `${wk(w)}: ${w.meditation_minutes} min` })), unit: "min", labels: edgeLabels(weeks, wk) })}
+    ${table(["Week", "Minutes"], weeks.map((w) => [shortDay(w.week), w.meditation_minutes]))}</section>`;
+  const score = (key, label, id) => {
+    const s = daily(state.days, key, from, to), sum = summary(s);
+    return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}, 0 to 10</span><span class="h-muted">${sum.average == null ? "no scores yet" : `average ${sum.average} over ${sum.days} day${sum.days === 1 ? "" : "s"}`}</span></div>
+      ${chart({ id, kind: "dot", max: 10, points: s.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value ?? "no score"}` })), labels: edgeLabels(s, (p) => shortDay(p.date)) })}
+      ${table(["Day", label], s.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value]))}</section>`;
+  };
+  const t = calorieTarget(state.profile, state.today), limits = dayLimits(t?.target, state.profile?.weight_kg);
+  const foodChart = (key, label, limit, unit, id) => {
+    if (!trends.food) return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span></div>${trends.error ? `<p class="sr-error">${esc(trends.error)}</p>` : `<div class="sr-skel" style="height:${H}px;border-radius:var(--r-sm)"></div>`}</section>`;
+    const s = daily(trends.food, key, from, to), sum = summary(s), over = daysOver(s, limit);
+    return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}, a day</span><span class="h-muted">${sum.days ? `average ${Math.round(sum.average).toLocaleString("en-GB")} ${unit}` : "nothing logged yet"}</span></div>
+      ${over ? `<p class="h-sum" data-state="over">${over} day${over === 1 ? "" : "s"} over ${limit.toLocaleString("en-GB")} ${unit}</p>` : ""}
+      ${chart({ id, limit, unit, points: s.map((p) => ({ value: p.value, over: limit && p.value > limit, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${Math.round(p.value).toLocaleString("en-GB")} ${unit}`}` })), labels: edgeLabels(s, (p) => shortDay(p.date)) })}
+      ${table(["Day", label], s.filter((p) => p.value != null).map((p) => [shortDay(p.date), Math.round(p.value)]))}</section>`;
+  };
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${sitting}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+}
+
+function wireTrends() {
+  $app.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { trends.range = b.dataset.range; store.setItem("health.range", trends.range); render(); }));
+  $app.querySelectorAll(".h-chart").forEach((svg) => {
+    const out = $app.querySelector(`.h-readout[data-for="${svg.id}"]`);
+    const show = (e) => { const tip = e.target.closest?.(".h-hit")?.dataset.tip; if (tip) { out.textContent = tip; svg.querySelectorAll(".h-hit").forEach((h) => h.classList.toggle("on", h === e.target)); } };
+    svg.addEventListener("pointerover", show); svg.addEventListener("click", show);
+  });
+}
+
 // --- Settings ---
 function settingsView() {
   const p = state.profile || {};
@@ -452,9 +539,10 @@ function render() {
     : tab === "food" ? foodView()
     : tab === "recipes" ? recipesView()
     : tab === "settings" ? settingsView()
-    : tab === "trends" ? `<header class="sr-appbar"><h1>Trends</h1></header><div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">Coming next</div>Weeks and months of swims, sitting, sleep, stress and calories. Version 0.4.</div></div>`
+    : tab === "trends" ? trendsView()
     : todayView();
   wireFood();
+  wireTrends();
   document.getElementById("newer")?.addEventListener("click", () => { state.index = Math.max(0, state.index - 1); render(); });
   document.getElementById("older")?.addEventListener("click", () => { state.index = Math.min(state.days.length - 1, state.index + 1); render(); });
   $app.querySelectorAll(".sr-roll a[data-date]").forEach((a) => a.addEventListener("click", (e) => {

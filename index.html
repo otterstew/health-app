@@ -56,6 +56,21 @@
 .h-chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:calc(-1 * var(--s2)) 0 var(--s4)}
 .h-before{background:var(--surface-2);margin-bottom:var(--s4)}
 .h-bigtwo{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.h-chart{display:block;width:100%;height:auto;overflow:visible}
+.h-bar{fill:var(--accent)} .h-bar.over{fill:var(--warn)}
+.h-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.h-base{stroke:var(--line);stroke-width:1}
+.h-limit{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:3 3}
+.h-axis{fill:var(--ink-2);font:400 10px var(--font-ui);font-variant-numeric:tabular-nums}
+.h-axis-lim{fill:var(--ink);font-weight:600}
+.h-hit{fill:transparent;cursor:pointer} .h-hit.on{fill:var(--accent-soft);opacity:.5}
+.h-readout{min-height:1.4em;margin:var(--s1) 0 0;font-size:var(--t-sm);color:var(--ink-2)}
+.h-sum{margin:0 0 var(--s2);font-weight:600}
+.h-sum[data-state="over"]{color:var(--warn)}
+.h-muted{color:var(--ink-2);font-weight:400;font-size:var(--t-sm)}
+.h-table summary{cursor:pointer;color:var(--accent);font-size:var(--t-sm);font-weight:600;min-height:var(--tap);display:flex;align-items:center}
+.h-table table{width:100%;border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
+.h-table th{text-align:left;color:var(--ink-2);font-weight:600} .h-table td,.h-table th{padding:var(--s1) var(--s2) var(--s1) 0;border-bottom:1px solid var(--line)}
 a.sr-btn{text-decoration:none}
 [hidden]{display:none!important}
 </style>
