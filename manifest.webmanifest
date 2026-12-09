@@ -1,0 +1,9 @@
+{
+  "name": "Health",
+  "short_name": "Health",
+  "start_url": "./#today",
+  "display": "standalone",
+  "background_color": "#f6eef0",
+  "theme_color": "#a3245a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
