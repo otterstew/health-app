@@ -1,13 +1,13 @@
-/* sunrise-design:start v1.1 */
+/* sunrise-design:start v1.2 */
 /* Sunrise roll — the health tracker's design language. Tokens first, then components (.sr-*). */
 :root{
-  --bg:#f6eef0; --surface:#ffffff; --surface-2:#f0dfe5; --line:#e6d3da; --edge:#957782;
-  --ink:#2a1a20; --ink-2:#6a4f58; --ink-3:#7d6069;
-  --accent:#a3245a; --on-accent:#ffffff; --accent-soft:#f6dbe6;
+  --bg:#f2f1ec; --surface:#ffffff; --surface-2:#e7e8e1; --line:#dcddd5; --edge:#7f857a;
+  --ink:#1f2421; --ink-2:#505a53; --ink-3:#636c65;
+  --accent:#2e6b47; --on-accent:#ffffff; --accent-soft:#dde9e0;
   --ok:#1f7a46; --warn:#8a5300; --fail:#b3261e;
   --ok-soft:#e2f2e8; --warn-soft:#f8ecd9; --fail-soft:#fbe3e1;
-  --ring-eat:#a3245a; --ring-move:#1f6fb2; --ring-still:#b8581c; --ring-track:#f0dfe5;
-  --photo-ink:#ffffff; --photo-scrim:rgba(20,10,14,.55);
+  --ring-eat:#2e7d4f; --ring-move:#1f6fb2; --ring-still:#b8581c; --ring-track:#e7e8e1;
+  --photo-ink:#ffffff; --photo-scrim:rgba(12,16,14,.55);
   --dawn:linear-gradient(180deg,#2d3557 0%,#7d5a7e 34%,#e99a74 55%,#f6c98f 62%,#3e5f78 63%,#24384d 100%);
   --font-display:"Gloock",Georgia,serif;
   --font-ui:"Onest",system-ui,sans-serif;
@@ -18,19 +18,19 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#1a1215; --surface:#251a1e; --surface-2:#33232a; --line:#3a2930; --edge:#8e6f7b;
-  --ink:#f6e9ee; --ink-2:#c6a9b4; --ink-3:#a88d98;
-  --accent:#f08bb3; --on-accent:#1a1215; --accent-soft:#4a2434;
+  --bg:#131715; --surface:#1c211e; --surface-2:#29302b; --line:#333b36; --edge:#7c8a80;
+  --ink:#e9efeb; --ink-2:#b0bdb4; --ink-3:#a1ada5;
+  --accent:#8cc9a2; --on-accent:#131715; --accent-soft:#233a2c;
   --ok:#6fd39a; --warn:#e8b25a; --fail:#f2897f;
   --ok-soft:#1d3327; --warn-soft:#3a2c17; --fail-soft:#3d1f1d;
-  --ring-eat:#d9578f; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#33232a; color-scheme:dark;}}
+  --ring-eat:#4fa872; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#29302b; color-scheme:dark;}}
 [data-theme="dark"]{
-  --bg:#1a1215; --surface:#251a1e; --surface-2:#33232a; --line:#3a2930; --edge:#8e6f7b;
-  --ink:#f6e9ee; --ink-2:#c6a9b4; --ink-3:#a88d98;
-  --accent:#f08bb3; --on-accent:#1a1215; --accent-soft:#4a2434;
+  --bg:#131715; --surface:#1c211e; --surface-2:#29302b; --line:#333b36; --edge:#7c8a80;
+  --ink:#e9efeb; --ink-2:#b0bdb4; --ink-3:#a1ada5;
+  --accent:#8cc9a2; --on-accent:#131715; --accent-soft:#233a2c;
   --ok:#6fd39a; --warn:#e8b25a; --fail:#f2897f;
   --ok-soft:#1d3327; --warn-soft:#3a2c17; --fail-soft:#3d1f1d;
-  --ring-eat:#d9578f; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#33232a; color-scheme:dark;}
+  --ring-eat:#4fa872; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#29302b; color-scheme:dark;}
 @media (prefers-reduced-motion:reduce){:root{--dur:0ms}}
 
 .sr-body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--t-md)/1.45 var(--font-ui);font-variant-numeric:tabular-nums}

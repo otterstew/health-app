@@ -770,8 +770,8 @@ function settingsView() {
       <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts swims, classes, walks and runs; Still counts meditation.</p>
       <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
     </section>
-    <section class="sr-panel"><div class="sr-panel-head"><span>Steps from your phone</span></div>
-      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. Murmur reads the daily totals and sends them here. On the phone, with Murmur installed, tap this once, then allow steps in its Settings.</p>
+    <section class="sr-panel"><div class="sr-panel-head"><span>Steps and workouts from your phone</span></div>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. Murmur reads the daily step totals, and your iFit workouts, and sends them here. Each workout becomes a line in that day's Journal and counts towards Move. On the phone, with Murmur installed, tap this once, then allow Steps and Exercise in its Settings.</p>
       ${lastSteps()}
       <a class="sr-btn sr-btn-secondary" id="s-drive" href="#settings">Send key to Murmur</a>
     </section>
