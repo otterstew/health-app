@@ -3,7 +3,7 @@ import { dayTitle, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
-import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan } from "./lib/food.js";
+import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
 const FROM = "2026-09-01";
@@ -269,38 +269,76 @@ function recipesView() {
 }
 
 // The sheet, in food modes. Reuses #sheet; the camera is stopped whenever it closes.
-let camera = null, scanTimer = null;
-function stopCamera() { clearInterval(scanTimer); scanTimer = null; camera?.getTracks().forEach((t) => t.stop()); camera = null; }
+let camera = null, scanTimer = null, scanRun = 0;
+function stopCamera() { scanRun++; clearTimeout(scanTimer); scanTimer = null; camera?.getTracks().forEach((t) => t.stop()); camera = null; }
 function showSheet(html) { sheet.innerHTML = html; sheet.hidden = scrim.hidden = false; sheet.querySelector("#sheet-close")?.addEventListener("click", closeSheet); }
 const sheetHead = (title) => `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">${title}</h2>`;
 
-async function openScan() {
-  showSheet(`${sheetHead("Scan a barcode")}<div class="h-scan"><video id="s-video" playsinline muted></video><p class="sr-help" id="s-status">Starting the camera…</p></div>
-    <form id="s-manual"><div class="sr-field"><label for="s-code">Or type the number under the barcode</label><input class="sr-input" id="s-code" inputmode="numeric" autocomplete="off"></div>
+// Scanning: a sharp, focused picture (the browser's default is a small one, too soft for
+// a barcode), one read at a time, and a code is trusted only when the same number comes
+// back twice and its check digit is right. A single misread used to look up the wrong thing.
+async function openScan(why) {
+  why = typeof why === "string" ? why : "";
+  showSheet(`${sheetHead("Scan a barcode")}<div class="h-scan"><video id="s-video" playsinline muted></video><i class="h-scanframe" aria-hidden="true"></i>
+      <button type="button" class="sr-btn sr-btn-secondary h-torch" id="s-torch" hidden aria-pressed="false">Torch</button></div>
+    <p class="sr-help" id="s-status" aria-live="polite">${why ? esc(why) : "Starting the camera…"}</p>
+    <form id="s-manual"><div class="sr-field"><label for="s-code">Or type the number under the barcode</label><input class="sr-input" id="s-code" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000159407236"></div>
     <p class="sr-error" id="s-error" hidden></p>
     <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button class="sr-btn sr-btn-primary" type="submit">Look it up</button></div></form>`);
-  sheet.querySelector("#s-manual").addEventListener("submit", (e) => { e.preventDefault(); lookUp(sheet.querySelector("#s-code").value.trim()); });
-  const status = sheet.querySelector("#s-status");
-  if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) { status.textContent = "This browser can't read barcodes with the camera. Type the number instead."; sheet.querySelector("#s-video").hidden = true; return; }
+  sheet.querySelector("#s-manual").addEventListener("submit", (e) => { e.preventDefault(); stopCamera(); lookUp(sheet.querySelector("#s-code").value.replace(/\s+/g, ""), true); });
+  const status = sheet.querySelector("#s-status"), video = sheet.querySelector("#s-video");
+  const noCamera = (words) => { status.textContent = words; video.hidden = true; sheet.querySelector(".h-scanframe").hidden = true; sheet.querySelector("#s-code").focus(); };
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) return noCamera("This browser can't read barcodes with the camera. Type the number instead.");
+  const run = ++scanRun;
   try {
     const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
-    camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-    const video = sheet.querySelector("#s-video"); video.srcObject = camera; await video.play();
-    status.textContent = "Hold the barcode inside the frame.";
-    scanTimer = setInterval(async () => {
-      try { const [hit] = await detector.detect(video); if (hit?.rawValue) { stopCamera(); lookUp(hit.rawValue); } } catch {}
-    }, 300);
-  } catch { status.textContent = "The camera is off for this page. Allow it in Chrome, or type the number."; sheet.querySelector("#s-video").hidden = true; }
+    camera = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (run !== scanRun) { camera.getTracks().forEach((t) => t.stop()); return; } // closed while the camera started
+    const track = camera.getVideoTracks()[0], caps = track.getCapabilities?.() ?? {};
+    // Keep focusing as the pack moves; some phones start fixed at a distance.
+    if (caps.focusMode?.includes?.("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+    if (caps.torch) {
+      const torch = sheet.querySelector("#s-torch"); torch.hidden = false;
+      torch.addEventListener("click", () => { const on = torch.getAttribute("aria-pressed") !== "true"; track.applyConstraints({ advanced: [{ torch: on }] }).then(() => torch.setAttribute("aria-pressed", on)).catch(() => {}); });
+    }
+    video.srcObject = camera; await video.play();
+    status.textContent = why || "Hold the barcode flat in the frame, about a hand's width away.";
+    let last = null, seen = 0;
+    const started = Date.now();
+    const tick = async () => {
+      if (run !== scanRun) return;
+      try {
+        const hits = await detector.detect(video);
+        const code = hits.map((h) => h.rawValue).find((v) => checkDigitOk(v));
+        if (code) {
+          seen = code === last ? seen + 1 : 1; last = code;
+          if (seen >= 2) { stopCamera(); navigator.vibrate?.(40); return lookUp(code); }
+        }
+      } catch { /* a frame that isn't ready yet */ }
+      if (Date.now() - started > 8000 && !why) status.textContent = "Not reading it? Try more light (Torch), move a little further away, or type the number below.";
+      scanTimer = setTimeout(tick, 120);
+    };
+    tick();
+  } catch { noCamera("The camera is off for this page. Allow it in Chrome's site settings, or type the number."); }
 }
-
-async function lookUp(code) {
+async function lookUp(code, typed = false) {
   const err = sheet.querySelector("#s-error");
-  if (!/^\d{8}$|^\d{12,14}$/.test(code)) { if (err) { err.textContent = "A barcode is 8 or 13 digits."; err.hidden = false; } return; }
-  const status = sheet.querySelector("#s-status"); if (status) status.textContent = `Looking up ${code}…`;
+  const fail = (words) => { if (err) { err.textContent = words; err.hidden = false; } };
+  if (!/^\d{8}$|^\d{12,14}$/.test(code)) return fail("A barcode is 8, 12 or 13 digits.");
+  if (typed && !checkDigitOk(code)) return fail("That number doesn't check out: one digit may be wrong. Look again at the numbers under the bars.");
+  const status = sheet.querySelector("#s-status"); if (status) status.textContent = `Found ${code}. Looking it up…`;
   try {
-    const { food: f } = await send("GET", `/food/barcode/${code}`);
-    if (f) openAmount({ food: f }); else openLabel({ barcode: code, why: "Open Food Facts doesn't know this one. Type it in from the label once and Health keeps it." });
-  } catch (x) { if (err) { err.textContent = x.message; err.hidden = false; } }
+    const { food: f, found } = await send("GET", `/food/barcode/${code}`);
+    if (f) return openAmount({ food: f });
+    if (found === "unreachable") {
+      showSheet(`${sheetHead("Couldn't look that up")}<p>Open Food Facts didn't answer just now, so Health can't tell what ${esc(code)} is.</p>
+        <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button type="button" class="sr-btn sr-btn-secondary" id="s-label">Type it in</button><button type="button" class="sr-btn sr-btn-primary" id="s-again">Try again</button></div>`);
+      sheet.querySelector("#s-again").addEventListener("click", () => { showSheet(`${sheetHead("Looking it up…")}<p class="sr-help" id="s-status">Asking Open Food Facts again…</p><p class="sr-error" id="s-error" hidden></p><div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button></div>`); lookUp(code); });
+      sheet.querySelector("#s-label").addEventListener("click", () => openLabel({ barcode: code, why: "Type it in from the label once and Health keeps it." }));
+      return;
+    }
+    openLabel({ barcode: code, why: `Open Food Facts doesn't know ${code}. Type it in from the label once and Health keeps it.` });
+  } catch (x) { fail(x.message); }
 }
 
 // --- Add food: one sheet. Search first, then the four ways in, then Recent / Often with a one-tap +. ---
@@ -443,11 +481,18 @@ function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
   const already = addUp(food.log); // eaten and planned: what the day comes to with this added
   const meal = givenMeal || addMeal || defaultMeal();
   const portions = f ? portionsOf(f) : [];
-  const unit0 = startUnit ?? (portions[0]?.name || "g");
+  // How much: quick choices first (whole pack, a portion, 100 g), then the exact amount.
+  const choices = f ? amountChoices(f) : [];
+  const start = f && !startUnit ? defaultChoice(f) : null;
+  const unit0 = startUnit ?? start?.unit ?? "g";
+  const n0 = start ? start.n : unit0 === "g" ? 100 : 1;
+  const unitName = (p) => p.name === "pack" ? `pack (${Math.round(p.g * 10) / 10} g)` : `${esc(p.name)} (${Math.round(p.g * 10) / 10} g)`;
   const amount = f
-    ? `<div class="h-two"><div class="sr-field"><label for="a-n">How much</label><input class="sr-input" id="a-n" inputmode="decimal" value="${unit0 === "g" ? 100 : 1}"></div>
-         <div class="sr-field"><label for="a-unit">Of</label><select class="sr-select" id="a-unit"><option value="g" ${unit0 === "g" ? "selected" : ""}>grams</option>${portions.map((p) => `<option value="${esc(p.name)}" ${p.name === unit0 ? "selected" : ""}>${esc(p.name)} (${Math.round(p.g * 10) / 10} g)</option>`).join("")}</select></div></div>
+    ? `<fieldset class="h-howmuch"><legend>How much did you have?</legend><div class="h-choices">${choices.map((c) => `<button type="button" class="sr-btn sr-btn-secondary" data-choice="${esc(c.key)}" aria-pressed="false">${esc(c.label)}</button>`).join("")}<button type="button" class="sr-btn sr-btn-secondary" data-choice="other" aria-pressed="false">Other amount</button></div></fieldset>
+       <div class="h-two"><div class="sr-field"><label for="a-n">Amount</label><input class="sr-input" id="a-n" inputmode="decimal" value="${n0}"></div>
+         <div class="sr-field"><label for="a-unit">Of</label><select class="sr-select" id="a-unit"><option value="g" ${unit0 === "g" ? "selected" : ""}>grams</option>${portions.map((p) => `<option value="${esc(p.name)}" ${p.name === unit0 ? "selected" : ""}>${unitName(p)}</option>`).join("")}</select></div></div>
        <p class="sr-help" id="a-grams" style="margin:calc(-1 * var(--s2)) 0 var(--s3)"></p>
+       ${portions.some((p) => p.name === "pack") ? "" : `<button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addpack">Ate the whole pack? Add its weight from the label</button>`}
        <button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addp">Add a portion, like one biscuit or a teaspoon</button>`
     : `<div class="sr-field"><label for="a-s">Servings${r.servings ? ` (the recipe makes ${r.servings})` : ""}</label><select class="sr-select" id="a-s">${[0.5, 1, 1.5, 2, 3].map((n) => `<option value="${n}" ${n === 1 ? "selected" : ""}>${amountText({ servings: n })}</option>`).join("")}</select></div>`;
   const buttons = ahead
@@ -470,7 +515,12 @@ function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
   const grams = () => gramsFor(f, q("#a-unit").value, q("#a-n").value.replace(",", "."));
   const figures = () => f ? forGrams(f.per100, grams() || 0) : forServings(r.per_serving, Number(q("#a-s").value));
   const draw = () => {
-    if (f) { const gm = grams(), u = q("#a-unit").value; q("#a-grams").textContent = u === "g" || gm == null ? "" : `${portionText(u, Number(q("#a-n").value.replace(",", ".")))} is ${Math.round(gm * 10) / 10} g.`; }
+    if (f) {
+      const gm = grams(), u = q("#a-unit").value, k = Number(q("#a-n").value.replace(",", "."));
+      q("#a-grams").textContent = u === "g" || gm == null ? "" : `${u === "pack" ? (k === 1 ? "The whole pack" : k === 0.5 ? "Half the pack" : portionText("pack", k)) : portionText(u, k)} is ${Math.round(gm * 10) / 10} g.`;
+      const on = choiceFor(f, u, k)?.key ?? "other";
+      sheet.querySelectorAll("[data-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === on)));
+    }
     const n = figures(), after = addUp([{ nutrients: already }, { nutrients: n }]), left = leaves(already.kcal, n.kcal, t?.target);
     const day = isToday ? "today" : ahead ? "that day's plan" : "the day";
     out.innerHTML = n.kcal == null && n.fat == null ? `<p class="sr-help" style="margin:0">This recipe's page gave no figures.</p>`
@@ -482,7 +532,14 @@ function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
   draw();
   q("#amt").addEventListener("input", draw);
   q("#a-unit")?.addEventListener("change", () => { q("#a-n").value = q("#a-unit").value === "g" ? 100 : 1; draw(); });
+  sheet.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => {
+    const c = choices.find((x) => x.key === b.dataset.choice);
+    if (c) { q("#a-unit").value = c.unit; q("#a-n").value = c.n; }
+    else { const gm = grams(); q("#a-unit").value = "g"; q("#a-n").value = gm ? Math.round(gm) : ""; q("#a-n").focus(); q("#a-n").select(); }
+    draw();
+  }));
   q("#a-addp")?.addEventListener("click", () => openPortion(f));
+  q("#a-addpack")?.addEventListener("click", () => openPortion(f, true));
   q("#amt").addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = q("#a-error"), btn = e.submitter, plan = btn?.value === "plan";
@@ -592,7 +649,28 @@ function openEstimate(items, note) {
 }
 
 // A portion for a food: weigh one, or take the pack's weight over how many are in it.
-function openPortion(f) {
+function openPortion(f, pack = false) {
+  if (pack) {
+    showSheet(`${sheetHead("Add the pack size")}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(f.name)}. The weight is on the front or by the barcode, like "150 g" or "6 x 25 g".</p>
+      <form id="pt"><div class="sr-field"><label for="pt-g">The whole pack weighs, in grams</label><input class="sr-input" id="pt-g" inputmode="decimal" required></div>
+      <p class="sr-error" id="pt-error" hidden></p>
+      <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="pt-back">Back</button><button class="sr-btn sr-btn-primary" type="submit">Save pack size</button></div></form>`);
+    const q = (id) => sheet.querySelector(id);
+    q("#pt-back").addEventListener("click", () => openAmount({ food: f }));
+    q("#pt").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = q("#pt-error"), grams = Number(q("#pt-g").value.replace(",", "."));
+      if (!(grams > 0 && grams <= 2000)) { err.textContent = "The pack's weight in grams, like 150."; err.hidden = false; return; }
+      e.submitter?.setAttribute("aria-busy", "true");
+      try {
+        const { food: saved } = await send("POST", `/food/foods/${f.id}/portions`, { name: "pack", g: grams });
+        food.recent = food.recent.map((x) => (x.id === saved.id ? saved : x));
+        openAmount({ food: saved, unit: "pack" });
+      } catch (x) { err.textContent = x.message; err.hidden = false; e.submitter?.removeAttribute("aria-busy"); }
+    });
+    q("#pt-g").focus();
+    return;
+  }
   showSheet(`${sheetHead("Add a portion")}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(f.name)}</p>
     <form id="pt"><div class="sr-field"><label for="pt-name">What it's called</label><input class="sr-input" id="pt-name" list="pt-names" autocomplete="off" placeholder="biscuit, teaspoon, handful…" required>
       <datalist id="pt-names">${PORTION_NAMES.map((p) => `<option value="${p.name}">`).join("")}</datalist></div>
