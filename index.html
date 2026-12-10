@@ -45,7 +45,12 @@
 .h-figs dd small{font-weight:400;color:var(--ink-2);font-size:var(--t-xs)}
 .h-figs [data-state="over"] dd{color:var(--warn)}
 .h-foodacts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
-.h-foodacts .sr-btn-primary{grid-column:1/-1}
+.h-foodacts .sr-btn-primary,.h-foodacts a{grid-column:1/-1}
+.h-est,.h-esthead{display:grid;grid-template-columns:auto minmax(0,1fr) 72px 48px;gap:var(--s2);align-items:center}
+.h-est{margin-bottom:var(--s2)} .h-est .sr-input{width:100%;min-width:0;box-sizing:border-box}
+.h-est[data-off] .sr-input,.h-est[data-off] .h-estk{opacity:.45}
+.h-esthead{font-size:var(--t-xs);color:var(--ink-2);margin-bottom:var(--s1)}
+.h-estk,.h-esthead span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .h-mealhead{display:flex;justify-content:space-between;font-weight:600;margin:0 var(--s1) var(--s2)}
 .h-mealhead span+span{color:var(--ink-2);font-weight:400}
 .h-x{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border:0;background:none;color:var(--ink-2);font-size:var(--t-lg);border-radius:50%;cursor:pointer;text-decoration:none}
