@@ -1,4 +1,4 @@
-/* sunrise-design:start v1.2 */
+/* sunrise-design:start v1.2.1 */
 /* Sunrise roll — the health tracker's design language. Tokens first, then components (.sr-*). */
 :root{
   --bg:#f2f1ec; --surface:#ffffff; --surface-2:#e7e8e1; --line:#dcddd5; --edge:#7f857a;
@@ -135,8 +135,8 @@
 @keyframes sr-shine{to{background-position:-200% 0}}
 
 /* Sheet (bottom on phone, side panel from 900px) */
-.sr-scrim{position:fixed;inset:0;background:rgba(15,8,11,.45)}
-.sr-sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--s3) var(--s4) var(--s8)}
+.sr-scrim{position:fixed;inset:0;z-index:20;background:rgba(15,8,11,.45)}
+.sr-sheet{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--s3) var(--s4) var(--s8)}
 .sr-sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto var(--s4)}
 @media (min-width:900px){.sr-sheet{left:auto;top:0;width:420px;max-height:none;border-radius:var(--r-lg) 0 0 var(--r-lg)}}
 

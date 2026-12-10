@@ -1002,7 +1002,9 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && store.getItem("health.class")) { if (location.hash !== "#moves") location.hash = "#moves"; else render(); }
 });
-window.addEventListener("hashchange", render);
+// Back (Android's back button, or the browser's) changes the page: close any open sheet first,
+// or it stays on screen over the new page.
+window.addEventListener("hashchange", () => { if (!sheet.hidden) { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; } render(); });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
 render();
