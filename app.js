@@ -122,7 +122,11 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", other: "Exercise" };
 const CLASS_TYPES = ["Strength", "Cardio", "Yoga", "Stretch", "HIIT", "Walking", "Other"];
 const PLACES = ["Havre des Pas pool", "The sea", "Somewhere else"];
-const IFIT = "https://www.ifit.com/classes";
+// iFit's workouts are only in its app (iFIT Workouts, com.ifit.wolf); ifit.com/classes doesn't exist.
+// On Android, open the app, or its Play Store page if it isn't installed. Elsewhere, iFit's site.
+const IFIT_PLAY = "https://play.google.com/store/apps/details?id=com.ifit.wolf";
+const IFIT_APP = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.ifit.wolf;S.browser_fallback_url=" + encodeURIComponent(IFIT_PLAY) + ";end";
+const IFIT_WEB = "https://www.ifit.com/";
 
 // --- talking to the server ---
 async function send(method, path, body) {
@@ -897,7 +901,9 @@ function render() {
   }
   document.getElementById("class-start")?.addEventListener("click", () => {
     store.setItem("health.class", JSON.stringify({ start: Date.now() }));
-    window.open(IFIT, "_blank", "noopener"); render();
+    render();
+    if (/Android/i.test(navigator.userAgent)) location.href = IFIT_APP;
+    else window.open(IFIT_WEB, "_blank", "noopener");
   });
   document.getElementById("class-cancel")?.addEventListener("click", () => { store.removeItem("health.class"); render(); });
   document.getElementById("class-done")?.addEventListener("click", () => {
