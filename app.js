@@ -85,7 +85,7 @@ function todayView() {
     return `<a href="#today" data-date="${d.date}" class="${p || d.photos.length ? "" : "none"}"${style} ${d === day ? 'aria-current="date"' : ""} aria-label="${esc(formatDate(d.date))}">${p ? "" : `<span class="h-roll-day">${Number(d.date.slice(8))}</span>`}</a>`;
   }).join("");
   const t = state.totals;
-  const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.saunas, "", "Saunas")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Sitting")}</div></section>` : "";
+  const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Sitting")}</div></section>` : "";
   return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}<nav class="sr-roll" aria-label="Recent mornings">${roll}</nav>${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
 }
 
@@ -93,7 +93,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", other: "Exercise" };
 const CLASS_TYPES = ["Strength", "Cardio", "Yoga", "Stretch", "HIIT", "Walking", "Other"];
 const PLACES = ["Havre des Pas pool", "The sea", "Somewhere else"];
-const PELOTON = "https://members.onepeloton.com/classes";
+const IFIT = "https://www.ifit.com/classes";
 
 // --- talking to the server ---
 async function send(method, path, body) {
@@ -132,24 +132,24 @@ function todayStub() {
   return { date: state.today, journal_id: null, morning: null, photos: [], activities: [], meditation: null, sleep: null, stress: null, felt: null };
 }
 
-// --- Moves: every activity, and the Peloton class timer ---
+// --- Moves: every activity, and the iFit class timer ---
 function movesView() {
   const run = JSON.parse(store.getItem("health.class") || "null");
   const mins = run ? Math.max(1, Math.round((Date.now() - run.start) / 60000)) : 0;
   const timer = run
-    ? `<section class="sr-panel"><div class="sr-panel-head"><span>Peloton class</span><span>${mins} min so far</span></div>
+    ? `<section class="sr-panel"><div class="sr-panel-head"><span>iFit class</span><span>${mins} min so far</span></div>
         <p class="sr-help" style="margin:0 0 var(--s3)">Started at ${new Date(run.start).toTimeString().slice(0, 5)}. Log it when you finish.</p>
         <div class="h-actions"><button class="sr-btn sr-btn-quiet" id="class-cancel" type="button">Cancel</button><button class="sr-btn sr-btn-primary" id="class-done" type="button">Finished: log it</button></div></section>`
     : `<section class="sr-panel"><div class="sr-panel-head"><span>Classes</span></div>
-        <p class="sr-help" style="margin:0 0 var(--s3)">Opens Peloton in a new tab and starts a timer here. Come back when you finish and log it.</p>
-        <button class="sr-btn sr-btn-primary" id="class-start" type="button">Start a Peloton class</button></section>`;
+        <p class="sr-help" style="margin:0 0 var(--s3)">Opens iFit in a new tab and starts a timer here. Come back when you finish and log it.</p>
+        <button class="sr-btn sr-btn-primary" id="class-start" type="button">Start an iFit class</button></section>`;
   const rows = state.days.flatMap((d) => [
     ...d.activities.map((a) => ({ d, name: a.kind === "class" && a.what ? `Class · ${a.what}` : KIND_NAMES[a.kind] ?? "Exercise", sub: a.place || (a.source === "words" ? "From your words" : ""), mins: a.minutes })),
     ...(d.meditation ? [{ d, name: "Meditation", sub: d.meditation.teacher || "", mins: d.meditation.minutes }] : []),
   ]).slice(0, 60);
   const list = rows.length
     ? `<ul class="sr-list">${rows.map((r) => `<li class="sr-row"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${esc(shortDate(r.d.date))}${r.sub ? " · " + esc(r.sub) : ""}</div></div><span class="sr-row-end">${r.mins ?? "—"}${r.mins ? " min" : ""}</span></li>`).join("")}</ul>`
-    : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, sauna, class or meditation.</div>`;
+    : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, class or meditation.</div>`;
   return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body">${timer}${list}</div>`;
 }
 
@@ -212,7 +212,7 @@ function foodView() {
     : !food.log.length ? (ahead
       ? `<div class="sr-panel sr-empty"><div class="sr-display">Nothing planned yet</div>Find a food or pick a recipe and plan it for this day. You'll see how the day adds up against your target before you eat it.</div>`
       : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged ${isToday ? "yet today" : "that day"}</div>Scan a packet, find a food or pick a recipe. You'll see its calories and fat before you log it, or plan it for later.</div>`) : "";
-  const again = food.recent.length ? `<section><div class="h-mealhead"><span>Eat again</span></div><ul class="sr-list">${food.recent.slice(0, 8).map((f) => `<li class="sr-row"><button class="h-rowbtn" data-food="${f.id}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || "")}${f.brand ? " · " : ""}${kcalText(f.per100.kcal)} kcal per 100 g</div></div></button></li>`).join("")}</ul></section>` : "";
+  const again = food.recent.length ? `<section><div class="h-mealhead"><span>Eat again</span></div><ul class="sr-list">${food.recent.slice(0, 8).map((f) => `<li class="sr-row"><button class="h-rowbtn" data-food="${f.id}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || "")}${f.brand ? " · " : ""}${kcalText(f.per100.kcal)} kcal per 100 g</div></div></button><button class="h-x" data-forget="${f.id}" aria-label="Remove ${esc(f.name)} from your foods">×</button></li>`).join("")}</ul></section>` : "";
   return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${actions}${empty}${meals}${again}</div>`;
 }
 
@@ -414,6 +414,12 @@ function wireFood() {
     const item = food.log.find((i) => i.id === b.dataset.remove);
     try { await send("DELETE", `/food/log/${item.id}`); food.log = food.log.filter((i) => i !== item); render(); toast(`Removed ${item.name}.`); } catch (x) { toast(x.message); }
   }));
+  // Forget a saved food (typed in wrong, or a duplicate). Days already logged keep their figures.
+  $app.querySelectorAll("[data-forget]").forEach((b) => b.addEventListener("click", async () => {
+    const f = food.recent.find((x) => x.id === b.dataset.forget);
+    if (!f || !confirm(`Remove ${f.name} from your foods? Days you've already logged keep it.`)) return;
+    try { await send("DELETE", `/food/foods/${f.id}`); food.recent = food.recent.filter((x) => x !== f); render(); toast(`Removed ${f.name} from your foods.`); } catch (x) { toast(x.message); }
+  }));
   $app.querySelectorAll("[data-food]").forEach((b) => b.addEventListener("click", () => openAmount({ food: food.recent.find((f) => f.id === b.dataset.food) })));
   $app.querySelectorAll("[data-recipe]").forEach((b) => b.addEventListener("click", () => openAmount({ recipe: food.recipes.find((r) => r.id === b.dataset.recipe) })));
   document.getElementById("r-add")?.addEventListener("submit", async (e) => {
@@ -475,12 +481,12 @@ function trendsView() {
   loadTrendFood(from);
   const weeks = weekly(state.days, from, to);
   const wk = (w) => `w/c ${shortDay(w.week)}`;
-  const swims = weeks.reduce((a, w) => a + w.swims, 0), classes = weeks.reduce((a, w) => a + w.classes, 0), saunas = weeks.reduce((a, w) => a + w.saunas, 0);
+  const swims = weeks.reduce((a, w) => a + w.swims, 0), classes = weeks.reduce((a, w) => a + w.classes, 0);
   const seg = `<div class="sr-seg" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r.id}" aria-pressed="${r.id === trends.range}">${r.label}</button>`).join("")}</div>`;
   const moving = `<section class="sr-panel"><div class="sr-panel-head"><span>Moving, minutes a week</span></div>
-    <p class="h-sum">${swims} swim${swims === 1 ? "" : "s"}, ${classes} class${classes === 1 ? "" : "es"}, ${saunas} sauna${saunas === 1 ? "" : "s"}</p>
-    ${chart({ id: "c-move", points: weeks.map((w) => ({ value: w.days ? w.active_minutes : null, tip: `${wk(w)}: ${w.active_minutes} min · ${plural(w.swims, "swim")}, ${plural(w.classes, "class", "classes")}, ${plural(w.saunas, "sauna")}` })), unit: "min", labels: edgeLabels(weeks, wk) })}
-    ${table(["Week", "Minutes", "Swims", "Classes", "Saunas"], weeks.map((w) => [shortDay(w.week), w.active_minutes, w.swims, w.classes, w.saunas]))}</section>`;
+    <p class="h-sum">${swims} swim${swims === 1 ? "" : "s"}, ${classes} class${classes === 1 ? "" : "es"}</p>
+    ${chart({ id: "c-move", points: weeks.map((w) => ({ value: w.days ? w.active_minutes : null, tip: `${wk(w)}: ${w.active_minutes} min · ${plural(w.swims, "swim")}, ${plural(w.classes, "class", "classes")}` })), unit: "min", labels: edgeLabels(weeks, wk) })}
+    ${table(["Week", "Minutes", "Swims", "Classes"], weeks.map((w) => [shortDay(w.week), w.active_minutes, w.swims, w.classes]))}</section>`;
   const sitting = `<section class="sr-panel"><div class="sr-panel-head"><span>Sitting, minutes a week</span>${weeks.some((w) => w.meditation_minutes) ? "" : `<span class="h-muted">none in this range</span>`}</div>
     ${chart({ id: "c-sit", points: weeks.map((w) => ({ value: w.days ? w.meditation_minutes : null, tip: `${wk(w)}: ${w.meditation_minutes} min` })), unit: "min", labels: edgeLabels(weeks, wk) })}
     ${table(["Week", "Minutes"], weeks.map((w) => [shortDay(w.week), w.meditation_minutes]))}</section>`;
@@ -503,7 +509,7 @@ function trendsView() {
   const st = daily(stepRows, "steps", from, to), stSum = summary(st);
   const stepsPanel = `<section class="sr-panel"><div class="sr-panel-head"><span>Steps, a day</span><span class="h-muted">${stSum.days ? `average ${Math.round(stSum.average).toLocaleString("en-GB")}` : "none yet"}</span></div>
     ${stSum.days ? chart({ id: "c-steps", points: st.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value == null ? "no count" : p.value.toLocaleString("en-GB") + " steps"}` })), labels: edgeLabels(st, (p) => shortDay(p.date)) }) + table(["Day", "Steps"], st.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value.toLocaleString("en-GB")]))
-      : `<p class="sr-help" style="margin:0">Steps come from your phone through the Drive app. <a class="h-link" href="#settings">Set it up in Settings</a>.</p>`}</section>`;
+      : `<p class="sr-help" style="margin:0">Steps come from your phone through Murmur. <a class="h-link" href="#settings">Set it up in Settings</a>.</p>`}</section>`;
   return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
@@ -536,9 +542,9 @@ function settingsView() {
       <p class="sr-help">An estimate (Mifflin–St Jeor), never below what your body burns at rest.</p>
     </section>
     <section class="sr-panel"><div class="sr-panel-head"><span>Steps from your phone</span></div>
-      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. The Drive app reads the daily totals and sends them here. On the phone, with the Drive app installed (version 1.6 or later), tap this once, then allow steps in its Settings.</p>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. Murmur reads the daily totals and sends them here. On the phone, with Murmur installed, tap this once, then allow steps in its Settings.</p>
       ${lastSteps()}
-      <a class="sr-btn sr-btn-secondary" id="s-drive" href="#settings">Send key to the Drive app</a>
+      <a class="sr-btn sr-btn-secondary" id="s-drive" href="#settings">Send key to Murmur</a>
     </section>
     <p class="sr-error" id="s-error" hidden></p>
     <div class="h-actions"><a class="sr-btn sr-btn-quiet" href="#today">Cancel</a><button class="sr-btn sr-btn-primary" type="submit">Save</button></div>
@@ -566,7 +572,7 @@ function openSheet(pre = {}) {
   sheetKind = pre.kind || sheetKind;
   const day = state.days[state.index];
   const date = pre.date || (day && day.date <= state.today ? day.date : state.today);
-  const kinds = ["swim", "sauna", "class", "meditation", "walk", "run"];
+  const kinds = ["swim", "class", "meditation", "walk", "run"];
   sheet.innerHTML = `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">Log something</h2>
    <form id="log">
     <div class="h-kinds" role="group" aria-label="What">${kinds.map((k) => `<button type="button" class="sr-btn sr-btn-secondary" data-kind="${k}" aria-pressed="${k === sheetKind}">${KIND_NAMES[k]}</button>`).join("")}</div>
@@ -598,7 +604,7 @@ async function submitLog(e) {
   const minutes = v("#l-min");
   if (minutes && !/^\d{1,3}$/.test(minutes)) { err.textContent = "Minutes as a number, like 10."; err.hidden = false; return; }
   const place = sheetKind === "swim" && v("#l-place") !== "Somewhere else" ? v("#l-place") : null;
-  const what = sheetKind === "class" ? "Peloton " + v("#l-class").toLowerCase() : sheetKind === "meditation" ? v("#l-teacher") : null;
+  const what = sheetKind === "class" ? "iFit " + v("#l-class").toLowerCase() : sheetKind === "meditation" ? v("#l-teacher") : null;
   btn.setAttribute("aria-busy", "true"); err.hidden = true;
   try {
     const date = v("#l-date");
@@ -641,7 +647,7 @@ function render() {
       toast("Saved to today's Journal."); await load();
     } catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
   });
-  // The key goes to the Drive app on this phone by an app link; it never leaves the phone this way.
+  // The key goes to Murmur (the Drive app, renamed) on this phone by an app link; it never leaves the phone this way.
   document.getElementById("s-drive")?.addEventListener("click", (e) => {
     e.preventDefault();
     const key = store.getItem("health.key");
@@ -666,7 +672,7 @@ function render() {
   }
   document.getElementById("class-start")?.addEventListener("click", () => {
     store.setItem("health.class", JSON.stringify({ start: Date.now() }));
-    window.open(PELOTON, "_blank", "noopener"); render();
+    window.open(IFIT, "_blank", "noopener"); render();
   });
   document.getElementById("class-cancel")?.addEventListener("click", () => { store.removeItem("health.class"); render(); });
   document.getElementById("class-done")?.addEventListener("click", () => {
@@ -683,7 +689,7 @@ document.addEventListener("keydown", (e) => {
     state.index = Math.max(0, Math.min(state.days.length - 1, state.index + (e.key === "ArrowRight" ? 1 : -1))); render();
   }
 });
-// Back from a Peloton class in another tab: bring Moves up with the timer.
+// Back from an iFit class in another tab: bring Moves up with the timer.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && store.getItem("health.class")) { if (location.hash !== "#moves") location.hash = "#moves"; else render(); }
 });
