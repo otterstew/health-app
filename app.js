@@ -1,7 +1,8 @@
-// Health v1.0: day cards from the Open Brain Journal, logging back into it, food, trends and steps.
-import { dayTitle, formatDate, shortDate, rollAround, morningRows } from "./lib/view.js";
+// Health v1.4: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+import { dayTitle, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
+import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -17,7 +18,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, steps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true };
+let state = { days: [], photos: {}, steps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -34,10 +35,45 @@ async function load() {
     const body = await r.json();
     state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
     store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, totals: body.totals, profile: body.profile }));
+    loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
   }
   render();
+}
+
+// Each day's calories eaten, for the Eat ring (five weeks back is plenty for the week view).
+async function loadFoodDays() {
+  const from = plusDays(state.today, -35);
+  try {
+    const { days } = await send("GET", `/food/days?from=${from}`);
+    state.foodDays = Object.fromEntries(days.map((d) => [d.date, d.kcal ?? 0])); state.foodDaysFrom = from;
+    if (currentTab() === "today") render();
+  } catch { /* the rings show "—" for Eat until it loads */ }
+}
+const eatenOn = (iso) => state.foodDays?.[iso] ?? (state.foodDaysFrom && iso >= state.foodDaysFrom && iso <= state.today ? 0 : null);
+const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?? null, goalsOf(state.profile));
+
+function ringsPanel(day) {
+  const r = ringsOn(day, day.date);
+  return `<section class="sr-panel"><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
+    `<a href="#${x.key === "eat" ? "food" : "moves"}" class="h-ringkey"><i style="background:var(--ring-${x.key})"></i><b>${x.label}</b><span ${x.over ? 'data-state="over"' : ""}>${esc(ringText(x))}</span></a>`).join("")}</div></div></section>`;
+}
+
+function weekPanel(day) {
+  const byDate = new Map(state.days.map((d) => [d.date, d]));
+  const isos = weekEnding(day.date);
+  let closed = 0;
+  const cells = isos.map((iso) => {
+    const d = byDate.get(iso) ?? null, r = ringsOn(d, iso);
+    closed += closedCount(r);
+    const letter = "SMTWTFS"[new Date(iso + "T12:00:00Z").getUTCDay()];
+    const inner = `${ringSvg(r, { size: 40, width: 16, label: false })}<b>${letter}</b>`;
+    const label = `${formatDate(iso)}: ${r.map((x) => `${x.label} ${ringText(x)}`).join(", ")}`;
+    return d ? `<a href="#today" data-date="${iso}" ${iso === day.date ? 'aria-current="date"' : ""} aria-label="${esc(label)}">${inner}</a>`
+      : `<span aria-label="${esc(label)}">${inner}</span>`;
+  }).join("");
+  return `<section class="sr-panel"><div class="sr-panel-head"><span>${day.date === state.today ? "This week" : "That week"}</span><span class="h-muted">${closed} ${closed === 1 ? "goal" : "goals"} closed</span></div><nav class="h-week" aria-label="The week">${cells}</nav></section>`;
 }
 
 function hero(day) {
@@ -72,21 +108,14 @@ function todayView() {
   const day = state.days[state.index];
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
   const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
-  const m = day.meditation;
   const steps = state.steps?.[day.date];
-  const stats = `<div class="sr-stats${steps != null ? " h-stats4" : ""}">${steps != null ? stat(steps.toLocaleString("en-GB"), "", "Steps") : ""}${stat(m?.minutes, " min", "Meditation")}${stat(day.sleep, "/10", "Sleep")}${stat(day.stress, "/10", "Stress")}</div>`;
+  const stats = `<div class="sr-stats">${stat(steps != null ? steps.toLocaleString("en-GB") : null, "", "Steps")}${stat(day.sleep, "/10", "Sleep")}${stat(day.stress, "/10", "Stress")}</div>`;
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
-  const roll = rollAround(state.days, state.index, 7).map((d) => {
-    const p = d && d.photos.find((x) => state.photos[x]);
-    if (!d) return `<a class="none" aria-hidden="true" tabindex="-1"></a>`;
-    const style = p ? ` style="background-image:url('${esc(state.photos[p])}')"` : "";
-    return `<a href="#today" data-date="${d.date}" class="${p || d.photos.length ? "" : "none"}"${style} ${d === day ? 'aria-current="date"' : ""} aria-label="${esc(formatDate(d.date))}">${p ? "" : `<span class="h-roll-day">${Number(d.date.slice(8))}</span>`}</a>`;
-  }).join("");
   const t = state.totals;
   const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></section>` : "";
-  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}<nav class="sr-roll" aria-label="Recent mornings">${roll}</nav>${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -155,12 +184,19 @@ function movesView() {
 
 // --- Food: the day's food against the target, scanning, searching, recipes ---
 const food = { date: null, log: [], recent: [], recipes: [], loading: false, error: null };
+const svgIcon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  scan: svgIcon('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>'),
+  photo: svgIcon('<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/>'),
+  book: svgIcon('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>'),
+  quick: svgIcon('<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'),
+};
 const kcalText = (n) => (n == null ? "—" : Math.round(n).toLocaleString("en-GB"));
 const g = (n) => (n == null ? "—" : `${Math.round(n * 10) / 10} g`);
 
 async function loadFood(date = food.date || state.today) {
   food.date = date; food.loading = true;
-  try { Object.assign(food, await send("GET", `/food?date=${date}`), { loading: false, error: null }); }
+  try { Object.assign(food, await send("GET", `/food?date=${date}`), { loading: false, error: null }); loadFoodDays(); }
   catch (x) { food.loading = false; food.error = x.message; }
   if (["food", "recipes"].includes(currentTab())) render();
 }
@@ -196,24 +232,26 @@ function foodView() {
   const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${dayLabel}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${food.date >= lastDay ? "disabled" : ""}>›</button></div>`;
   const planLine = !ahead && planned.length && leftAll
     ? `<p class="h-left" ${leftAll.over ? 'data-state="over"' : ""}>With what's planned, ${isToday ? "today" : "the day"} would be ${leftAll.over ? `${kcalText(leftAll.kcal)} kcal over` : `${kcalText(leftAll.kcal)} kcal under target`}.</p>` : "";
+  // The day as a sum, like a food diary: target − eaten = left. Fat, saturates and sugar under it; the rest folded away.
+  const bar = (k) => { const n = NUTRIENTS.find((x) => x.key === k), l = limits[k], v = sum[k] ?? 0, st = status(v, l);
+    return `<div ${st === "over" ? 'data-state="over"' : ""}>${n.label}<b>${Math.round(v)} of ${l?.value ?? "—"} ${n.unit}</b>${meter(v, l)}</div>`; };
   const top = t
-    ? `<section class="sr-panel"><div class="sr-panel-head"><span>${ahead ? "Planned" : "Calories"}</span><a class="h-link" href="#settings">Target ${kcalText(t.target)}</a></div>
-        <div class="h-target">${kcalText(sum.kcal ?? 0)}<small> kcal ${ahead ? "planned" : "eaten"}</small></div>${meter(sum.kcal, limits.kcal)}
-        <p class="h-left" ${left?.over ? 'data-state="over"' : ""}>${left ? (left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal ${ahead ? "still to plan" : "left"}`) : ""}</p>${planLine}
-        <div class="h-fatline"><span>Fat ${g(sum.fat ?? 0)} <small>of ${limits.fat.value} g</small></span></div>${meter(sum.fat, limits.fat)}
-        ${figuresGrid(sum, limits, ["satfat", "sugar", "salt", "fibre", "protein"])}</section>`
+    ? `<section class="sr-panel"><div class="h-sum" role="group" aria-label="Calories: target ${kcalText(t.target)}, ${ahead ? "planned" : "eaten"} ${kcalText(sum.kcal ?? 0)}, ${left?.over ? `${kcalText(left.kcal)} over` : `${kcalText(left?.kcal)} left`}">
+          <a href="#settings"><b>${kcalText(t.target)}</b><small>Target</small></a><span class="h-op" aria-hidden="true">−</span>
+          <div><b>${kcalText(sum.kcal ?? 0)}</b><small>${ahead ? "Planned" : "Eaten"}</small></div><span class="h-op" aria-hidden="true">=</span>
+          <div class="h-sum-left" ${left?.over ? 'data-state="over"' : ""}><b>${kcalText(left?.kcal)}</b><small>${left?.over ? "Over" : "Left"}</small></div></div>
+        ${planLine}
+        <div class="h-macros">${bar("fat")}${bar("satfat")}${bar("sugar")}</div>
+        <details class="h-table"><summary>All figures</summary>${figuresGrid(sum, limits, ["salt", "fibre", "protein", "carbs"].filter((k) => limits[k]))}</details></section>`
     : `<section class="sr-panel"><div class="sr-panel-head"><span>Your daily target</span></div><p class="sr-help" style="margin:0 0 var(--s3)">Add your height, weight, age and how active you are, and Health works out a target.</p><a class="sr-btn sr-btn-primary" href="#settings">Set up</a></section>`;
-  const actions = `<div class="h-foodacts"><button class="sr-btn sr-btn-primary" id="f-scan" type="button">Scan a barcode</button><button class="sr-btn sr-btn-secondary" id="f-photo" type="button">Photo of a plate</button><button class="sr-btn sr-btn-secondary" id="f-find" type="button">Find a food</button><a class="sr-btn sr-btn-secondary" href="#recipes">Recipes</a></div><input type="file" id="f-photo-in" accept="image/*" capture="environment" hidden>`;
-  const row = (i) => `<li class="sr-row" ${i.planned ? 'data-planned=""' : ""}><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${i.planned ? "Planned · " : ""}${esc(amountText(i))} · fat ${g(i.nutrients.fat)}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span>${i.planned && !ahead ? `<button class="sr-btn sr-btn-secondary h-ate" data-ate="${i.id}">Ate it</button>` : ""}<button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`;
-  const meals = byMeal(food.log).map((m) => `<section><div class="h-mealhead"><span>${m.label}</span><span>${kcalText(m.total.kcal)} kcal</span></div>
-     <ul class="sr-list">${m.items.map(row).join("")}</ul></section>`).join("");
-  const empty = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
-    : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>`
-    : !food.log.length ? (ahead
-      ? `<div class="sr-panel sr-empty"><div class="sr-display">Nothing planned yet</div>Find a food or pick a recipe and plan it for this day. You'll see how the day adds up against your target before you eat it.</div>`
-      : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged ${isToday ? "yet today" : "that day"}</div>Scan a packet, find a food or pick a recipe. You'll see its calories and fat before you log it, or plan it for later.</div>`) : "";
-  const again = food.recent.length ? `<section><div class="h-mealhead"><span>Eat again</span></div><ul class="sr-list">${food.recent.slice(0, 8).map((f) => `<li class="sr-row"><button class="h-rowbtn" data-food="${f.id}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || "")}${f.brand ? " · " : ""}${kcalText(f.per100.kcal)} kcal per 100 g</div></div></button><button class="h-x" data-forget="${f.id}" aria-label="Remove ${esc(f.name)} from your foods">×</button></li>`).join("")}</ul></section>` : "";
-  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${actions}${empty}${meals}${again}</div>`;
+  const search = `<div class="h-search"><button type="button" class="h-search-go" id="f-search">Search for a food</button><button type="button" class="h-ico" id="f-scan" aria-label="Scan a barcode">${ICONS.scan}</button><button type="button" class="h-ico" id="f-photo" aria-label="Photo of a plate">${ICONS.photo}</button></div><input type="file" id="f-photo-in" accept="image/*" capture="environment" hidden>`;
+  const row = (i) => `<li class="sr-row" ${i.planned ? 'data-planned=""' : ""}><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${i.planned ? "Planned · " : ""}${esc(amountText(i))}${i.nutrients.fat != null ? ` · fat ${g(i.nutrients.fat)}` : ""}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span>${i.planned && !ahead ? `<button class="sr-btn sr-btn-secondary h-ate" data-ate="${i.id}">Ate it</button>` : ""}<button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`;
+  const meals = MEALS.map((m) => { const items = food.log.filter((i) => (i.meal || "snack") === m.id), tot = addUp(items);
+    return `<section class="h-meal"><div class="h-meal-h"><span>${m.label}</span><span>${items.length ? `${kcalText(tot.kcal)} kcal` : ""}</span></div>
+      ${items.length ? `<ul class="sr-list">${items.map(row).join("")}</ul>` : ""}<button type="button" class="h-meal-add" data-addmeal="${m.id}">+ Add to ${m.label.toLowerCase()}</button></section>`; }).join("");
+  const notice = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
+    : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>` : "";
+  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${search}${notice}${meals}</div>`;
 }
 
 function recipesView() {
@@ -261,18 +299,76 @@ async function lookUp(code) {
   } catch (x) { if (err) { err.textContent = x.message; err.hidden = false; } }
 }
 
-function openFind() {
-  showSheet(`${sheetHead("Find a food")}<form id="q-form"><div class="sr-field"><label for="q">Search</label><input class="sr-input" id="q" type="search" autocomplete="off" placeholder="Porridge oats, banana…"></div></form>
+// --- Add food: one sheet. Search first, then the four ways in, then Recent / Often with a one-tap +. ---
+let addMeal = null; // the meal the sheet is adding to; the amount, photo and quick sheets use it too
+function defaultMeal() {
+  if (food.date === state.today) return mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date())));
+  return food.date > state.today ? "breakfast" : "dinner";
+}
+const mealLabel = (id) => (MEALS.find((m) => m.id === id)?.label ?? "Snacks").toLowerCase();
+
+/** A food's or recipe's usual amount (the last one logged), its words and calories. Null if never logged. */
+function usualFor(kind, x) {
+  const u = food.usual?.[`${kind}:${x.id}`];
+  if (!u) return null;
+  if (kind === "recipe") return u.servings > 0 ? { body: { recipe_id: x.id, servings: u.servings }, words: amountText({ servings: u.servings }), kcal: forServings(x.per_serving, u.servings).kcal } : null;
+  if (u.portion) { const gm = gramsFor(x, u.portion.name, u.portion.count); return gm ? { body: { food_id: x.id, portion: u.portion }, words: portionText(u.portion.name, u.portion.count), kcal: forGrams(x.per100, gm).kcal } : null; }
+  return u.grams > 0 ? { body: { food_id: x.id, grams: u.grams }, words: `${Math.round(u.grams)} g`, kcal: forGrams(x.per100, u.grams).kcal } : null;
+}
+
+function openAdd(meal = defaultMeal(), list = "recent") {
+  addMeal = meal;
+  const ahead = food.date > state.today;
+  const foodsById = new Map([...(food.often_foods ?? []), ...food.recent].map((f) => [f.id, f]));
+  const recipesById = new Map(food.recipes.map((r) => [r.id, r]));
+  const entries = list === "often"
+    ? (food.often ?? []).map((k) => { const [kind, id] = k.split(":"); const x = kind === "food" ? foodsById.get(id) : recipesById.get(id); return x ? { kind, x } : null; }).filter(Boolean)
+    : food.recent.slice(0, 12).map((x) => ({ kind: "food", x }));
+  const rowOf = ({ kind, x }, i) => {
+    const u = usualFor(kind, x);
+    const sub = u ? `${esc(u.words)} · ${kcalText(u.kcal)} kcal` : kind === "food" ? `${kcalText(x.per100?.kcal)} kcal per 100 g` : `${kcalText(x.per_serving?.kcal)} kcal a serving`;
+    return `<li class="sr-row"><button class="h-rowbtn" data-open="${i}"><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${sub}</div></div></button>
+      <button class="h-plus" data-quickadd="${i}" aria-label="${u ? `Add ${esc(u.words)} of ${esc(x.name)}` : `Add ${esc(x.name)}`}">+</button></li>`;
+  };
+  const empty = list === "often" ? "Foods you log twice or more in two months show here." : "Foods you've logged show here, ready to add again.";
+  showSheet(`${sheetHead(`${ahead ? "Plan" : "Add to"} ${mealLabel(meal)}`)}
+    <form id="q-form" role="search"><label class="h-search h-search-in"><span class="sr-visually-hidden">Search for a food</span><input id="q" type="search" autocomplete="off" placeholder="Search for a food"></label></form>
     <div id="q-out"></div><p class="sr-error" id="q-error" hidden></p>
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button><button type="button" class="sr-btn sr-btn-secondary" id="q-label">Type one from a label</button></div>`);
-  const out = sheet.querySelector("#q-out"), input = sheet.querySelector("#q");
-  sheet.querySelector("#q-label").addEventListener("click", () => openLabel({ name: input.value.trim() }));
-  sheet.querySelector("#q-form").addEventListener("submit", async (e) => {
+    <div class="h-ways" id="ways">
+      <button type="button" id="w-scan">${ICONS.scan}Scan</button><button type="button" id="w-photo">${ICONS.photo}Photo</button>
+      <a href="#recipes" id="w-recipes">${ICONS.book}Recipes</a><button type="button" id="w-quick">${ICONS.quick}Quick kcal</button></div>
+    <div id="lists"><div class="sr-seg" role="group" aria-label="Which foods"><button type="button" data-list="recent" aria-pressed="${list === "recent"}">Recent</button><button type="button" data-list="often" aria-pressed="${list === "often"}">Often</button></div>
+    ${entries.length ? `<ul class="sr-list h-addlist">${entries.map(rowOf).join("")}</ul>` : `<p class="sr-help">${empty}</p>`}</div>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Done</button><button type="button" class="sr-btn sr-btn-quiet" id="q-label">Type one from a label</button></div>`);
+  const q = (id) => sheet.querySelector(id), input = q("#q");
+  sheet.querySelectorAll("[data-list]").forEach((b) => b.addEventListener("click", () => openAdd(meal, b.dataset.list)));
+  q("#w-scan").addEventListener("click", openScan);
+  q("#w-photo").addEventListener("click", () => document.getElementById("f-photo-in")?.click());
+  q("#w-recipes").addEventListener("click", () => closeSheet());
+  q("#w-quick").addEventListener("click", () => openQuick(meal));
+  q("#q-label").addEventListener("click", () => openLabel({ name: input.value.trim() }));
+  sheet.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
+    const { kind, x } = entries[Number(b.dataset.open)];
+    openAmount(kind === "food" ? { food: x, meal } : { recipe: x, meal });
+  }));
+  sheet.querySelectorAll("[data-quickadd]").forEach((b) => b.addEventListener("click", async () => {
+    const { kind, x } = entries[Number(b.dataset.quickadd)], u = usualFor(kind, x);
+    if (!u) { openAmount(kind === "food" ? { food: x, meal } : { recipe: x, meal }); return; }
+    b.setAttribute("aria-busy", "true");
+    try {
+      const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, ...u.body });
+      food.log.push(item); render(); b.textContent = "✓"; b.disabled = true; b.removeAttribute("aria-busy");
+      toast(`${ahead ? "Planned" : "Added"} ${x.name} to ${mealLabel(meal)}.`); loadFoodDays();
+    } catch (x2) { b.removeAttribute("aria-busy"); toast(x2.message); }
+  }));
+  q("#q-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const err = sheet.querySelector("#q-error"); err.hidden = true;
+    const out = q("#q-out"), err = q("#q-error"), term = input.value.trim(); err.hidden = true;
+    if (term.length < 2) { out.innerHTML = ""; q("#ways").hidden = q("#lists").hidden = false; return; }
+    q("#ways").hidden = q("#lists").hidden = true;
     out.innerHTML = `<div class="sr-panel sr-skel" style="height:120px"></div>`;
     try {
-      const { saved, found } = await send("GET", `/food/search?q=${encodeURIComponent(input.value.trim())}`);
+      const { saved, found } = await send("GET", `/food/search?q=${encodeURIComponent(term)}`);
       const row = (f, i, src) => `<li class="sr-row"><button class="h-rowbtn" data-pick="${src}:${i}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || (src === "saved" ? "Saved" : "Open Food Facts"))} · ${kcalText(f.per100.kcal)} kcal, fat ${g(f.per100.fat)} per 100 g</div></div></button></li>`;
       out.innerHTML = saved.length || found.length
         ? `<ul class="sr-list">${saved.map((f, i) => row(f, i, "saved")).join("")}${found.map((f, i) => row(f, i, "found")).join("")}</ul>`
@@ -281,11 +377,34 @@ function openFind() {
         const [src, i] = b.dataset.pick.split(":");
         let f = (src === "saved" ? saved : found)[Number(i)];
         if (!f.id) { b.setAttribute("aria-busy", "true"); try { f = (await send("POST", "/food/foods", f)).food; } catch (x) { err.textContent = x.message; err.hidden = false; return; } }
-        openAmount({ food: f });
+        openAmount({ food: f, meal });
       }));
     } catch (x) { out.innerHTML = ""; err.textContent = x.message; err.hidden = false; }
   });
-  input.focus();
+  input.addEventListener("input", () => { if (!input.value.trim()) { q("#q-out").innerHTML = ""; q("#ways").hidden = q("#lists").hidden = false; } });
+}
+
+// Quick kcal: when there's nothing to weigh or scan, just the calories (and fat if known).
+function openQuick(meal) {
+  const ahead = food.date > state.today;
+  showSheet(`${sheetHead("Quick kcal")}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">For when there's nothing to weigh or scan. Logged to ${mealLabel(meal)} as one serving.</p>
+    <form id="qk"><div class="sr-field"><label for="qk-name">What it was</label><input class="sr-input" id="qk-name" autocomplete="off" placeholder="Cake at work"></div>
+    <div class="h-two"><div class="sr-field"><label for="qk-kcal">Calories</label><input class="sr-input" id="qk-kcal" inputmode="numeric" required></div><div class="sr-field"><label for="qk-fat">Fat, g (if known)</label><input class="sr-input" id="qk-fat" inputmode="decimal"></div></div>
+    <p class="sr-error" id="qk-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="qk-back">Back</button><button class="sr-btn sr-btn-primary" type="submit">${ahead ? "Plan it" : "Log it"}</button></div></form>`);
+  const q = (id) => sheet.querySelector(id);
+  q("#qk-back").addEventListener("click", () => openAdd(meal));
+  q("#qk").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = q("#qk-error"), kcal = Number(q("#qk-kcal").value.replace(",", ".")), fatV = q("#qk-fat").value.trim();
+    if (!(kcal > 0)) { err.textContent = "Calories as a number, like 250."; err.hidden = false; return; }
+    e.submitter?.setAttribute("aria-busy", "true");
+    try {
+      const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, quick: { name: q("#qk-name").value.trim(), kcal, fat: fatV === "" ? null : Number(fatV.replace(",", ".")) } });
+      food.log.push(item); closeSheet(); toast(`${ahead ? "Planned" : "Logged"} ${item.name}.`); render(); loadFoodDays();
+    } catch (x) { err.textContent = x.message; err.hidden = false; e.submitter?.removeAttribute("aria-busy"); }
+  });
+  q("#qk-kcal").focus();
 }
 
 function openLabel(pre = {}) {
@@ -314,11 +433,11 @@ function openLabel(pre = {}) {
 // See it before eating it: the figures for this amount, and what the day would come to.
 // A food's amount is grams, or so many of one of its portions ("2 biscuits"). On today it can be
 // logged or planned; on a day ahead, only planned; on a day gone by, only logged.
-function openAmount({ food: f, recipe: r, unit: startUnit }) {
+function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
   const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg);
   const ahead = food.date > state.today, isToday = food.date === state.today;
   const already = addUp(food.log); // eaten and planned: what the day comes to with this added
-  const meal = isToday ? mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date()))) : ahead ? "breakfast" : "dinner";
+  const meal = givenMeal || addMeal || defaultMeal();
   const portions = f ? portionsOf(f) : [];
   const unit0 = startUnit ?? (portions[0]?.name || "g");
   const amount = f
@@ -335,8 +454,15 @@ function openAmount({ food: f, recipe: r, unit: startUnit }) {
     <form id="amt">${amount}<div class="sr-panel h-before" id="a-out"></div>
     <div class="sr-field"><label for="a-meal">Meal</label><select class="sr-select" id="a-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === meal ? "selected" : ""}>${m.label}</option>`).join("")}</select></div>
     <p class="sr-error" id="a-error" hidden></p>
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button>${buttons}</div></form>`);
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button>${buttons}</div>
+    ${f?.id ? `<button type="button" class="sr-btn sr-btn-quiet h-forget" id="a-forget">Remove from your foods</button>` : ""}</form>`);
   const out = sheet.querySelector("#a-out"), q = (id) => sheet.querySelector(id);
+  // Forget a saved food (typed in wrong, or a duplicate). Days already logged keep their figures.
+  q("#a-forget")?.addEventListener("click", async () => {
+    if (!confirm(`Remove ${f.name} from your foods? Days you've already logged keep it.`)) return;
+    try { await send("DELETE", `/food/foods/${f.id}`); food.recent = food.recent.filter((x) => x.id !== f.id); food.often_foods = (food.often_foods ?? []).filter((x) => x.id !== f.id); closeSheet(); toast(`Removed ${f.name} from your foods.`); render(); }
+    catch (x) { toast(x.message); }
+  });
   const grams = () => gramsFor(f, q("#a-unit").value, q("#a-n").value.replace(",", "."));
   const figures = () => f ? forGrams(f.per100, grams() || 0) : forServings(r.per_serving, Number(q("#a-s").value));
   const draw = () => {
@@ -405,7 +531,7 @@ function openEstimate(items, note) {
   const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg);
   const isToday = food.date === state.today, ahead = food.date > state.today;
   const already = addUp(food.log);
-  const meal = isToday ? mealFor(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Jersey" }).format(new Date()))) : "dinner";
+  const meal = addMeal || defaultMeal();
   const rows = items.map((it, i) => `<div class="h-est" data-i="${i}">
       <label class="sr-check"><input type="checkbox" id="e-on-${i}" checked aria-label="Include ${esc(it.name)}"></label>
       <input class="sr-input" id="e-name-${i}" value="${esc(it.name)}" aria-label="What it is">
@@ -493,7 +619,8 @@ function openPortion(f) {
 
 function wireFood() {
   document.getElementById("f-scan")?.addEventListener("click", openScan);
-  document.getElementById("f-find")?.addEventListener("click", openFind);
+  document.getElementById("f-search")?.addEventListener("click", () => openAdd());
+  $app.querySelectorAll("[data-addmeal]").forEach((b) => b.addEventListener("click", () => openAdd(b.dataset.addmeal)));
   document.getElementById("f-photo")?.addEventListener("click", () => document.getElementById("f-photo-in").click());
   document.getElementById("f-photo-in")?.addEventListener("change", (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) openPhoto(file); });
   const shift = (days) => { const iso = plusDays(food.date, days); if (iso <= plusDays(state.today, PLAN_DAYS)) { food.log = []; loadFood(iso); render(); } };
@@ -635,6 +762,10 @@ function settingsView() {
       ${num("s-own", "Or set your own, kcal", p.own_target, "Leave empty to use the estimate.")}
       <p class="sr-help">An estimate (Mifflin–St Jeor), never below what your body burns at rest.</p>
     </section>
+    <section class="sr-panel"><div class="sr-panel-head"><span>Daily rings</span></div>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts swims, classes, walks and runs; Still counts meditation.</p>
+      <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
+    </section>
     <section class="sr-panel"><div class="sr-panel-head"><span>Steps from your phone</span></div>
       <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. Murmur reads the daily totals and sends them here. On the phone, with Murmur installed, tap this once, then allow steps in its Settings.</p>
       ${lastSteps()}
@@ -651,7 +782,7 @@ function lastSteps() {
 function readSettings() {
   const v = (id) => document.getElementById(id)?.value ?? "";
   const n = (id) => (v(id) === "" ? null : Number(v(id)));
-  return { sex: v("s-sex") || null, birth_year: n("s-by"), birth_month: n("s-bm"), height_cm: n("s-h"), weight_kg: n("s-w"), activity: v("s-act") || null, goal: v("s-goal") || null, own_target: n("s-own") };
+  return { sex: v("s-sex") || null, birth_year: n("s-by"), birth_month: n("s-bm"), height_cm: n("s-h"), weight_kg: n("s-w"), activity: v("s-act") || null, goal: v("s-goal") || null, own_target: n("s-own"), move_goal: n("s-move"), still_goal: n("s-still") };
 }
 function showTarget() {
   const t = calorieTarget(readSettings(), state.today);
@@ -689,7 +820,7 @@ function openSheet(pre = {}) {
   sheet.hidden = scrim.hidden = false;
   sheet.querySelector(`[data-kind="${sheetKind}"]`).focus();
 }
-function closeSheet() { stopCamera(); sheet.hidden = scrim.hidden = true; add.focus(); }
+function closeSheet() { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; add.focus(); }
 
 async function submitLog(e) {
   e.preventDefault();
@@ -727,7 +858,7 @@ function render() {
   wireTrends();
   document.getElementById("newer")?.addEventListener("click", () => { state.index = Math.max(0, state.index - 1); render(); });
   document.getElementById("older")?.addEventListener("click", () => { state.index = Math.min(state.days.length - 1, state.index + 1); render(); });
-  $app.querySelectorAll(".sr-roll a[data-date]").forEach((a) => a.addEventListener("click", (e) => {
+  $app.querySelectorAll(".h-week a[data-date]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); state.index = state.days.findIndex((d) => d.date === a.dataset.date); render();
   }));
   document.getElementById("checkin")?.addEventListener("submit", async (e) => {
@@ -775,7 +906,7 @@ function render() {
   });
 }
 
-add.addEventListener("click", () => (["food", "recipes"].includes(currentTab()) ? openFind() : openSheet()));
+add.addEventListener("click", () => (["food", "recipes"].includes(currentTab()) ? openAdd() : openSheet()));
 scrim.addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
 document.addEventListener("keydown", (e) => {
