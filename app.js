@@ -83,7 +83,7 @@ function hero(day) {
     ? `<button class="sr-place" ${act.source === "words" ? 'data-state="guess"' : ""} aria-label="Place: ${esc(act.place)}">◉ ${esc(act.place)}</button>`
     : act?.source === "words"
       ? `<button class="sr-place" data-state="guess">◉ A swim, from your words</button>` : "";
-  const nav = `<div class="h-nav"><button id="newer" aria-label="Next day" ${state.index === 0 ? "disabled" : ""}>‹</button><button id="older" aria-label="Day before" ${state.index >= state.days.length - 1 ? "disabled" : ""}>›</button></div>`;
+  const nav = `<div class="h-nav"><button id="older" aria-label="Day before" ${state.index >= state.days.length - 1 ? "disabled" : ""}>‹</button><button id="newer" aria-label="Next day" ${state.index === 0 ? "disabled" : ""}>›</button></div>`;
   if (!p && !day.photos.length) {
     return `<header class="sr-hero sr-hero-empty" style="position:relative">${nav}<div style="text-align:center;padding:var(--s8) var(--s4)"><div class="sr-hero-date" style="color:var(--ink-2)">${esc(formatDate(day.date))}</div><h1 class="sr-display" style="font-size:var(--t-2xl);margin:var(--s1) 0 var(--s2);color:var(--ink)">${esc(dayTitle(day))}</h1><p style="margin:0">No photo this morning</p></div></header>`;
   }
@@ -1009,7 +1009,7 @@ scrim.addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
 document.addEventListener("keydown", (e) => {
   if (sheet.hidden && e.target === document.body && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-    state.index = Math.max(0, Math.min(state.days.length - 1, state.index + (e.key === "ArrowRight" ? 1 : -1))); render();
+    state.index = Math.max(0, Math.min(state.days.length - 1, state.index + (e.key === "ArrowLeft" ? 1 : -1))); render();
   }
 });
 // Back from an iFit class in another tab: bring Moves up with the timer.
@@ -1021,6 +1021,15 @@ document.addEventListener("visibilitychange", () => {
 // or it stays on screen over the new page.
 window.addEventListener("hashchange", () => { if (!sheet.hidden) { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; } render(); });
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+// The page checks for a new version every time it comes to the front, and reloads once
+// when one takes over, so an update shows without closing the app twice.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  });
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded && sheet.hidden) { reloaded = true; location.reload(); } });
+}
 render();
 load();
