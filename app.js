@@ -926,7 +926,20 @@ async function submitLog(e) {
 
 // --- render and wire up ---
 function currentTab() { return (location.hash.slice(1) || "today").split("&")[0]; }
+// Phones keep the page alive for days, so "today" is checked whenever the page is drawn or
+// comes back to the front. Left open overnight, it used to stay on yesterday: Food said
+// Thursday was today, and adding for the real today counted as a plan for tomorrow.
+function rollDay() {
+  const now = localToday();
+  if (now <= state.today) return false;
+  const was = state.today;
+  state.today = now; state.index = 0;
+  if (food.date == null || food.date === was) { food.date = now; food.log = []; loadFood(now); }
+  load();
+  return true;
+}
 function render() {
+  rollDay();
   const tab = currentTab();
   document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (tab === "recipes" ? "food" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
@@ -1000,6 +1013,7 @@ document.addEventListener("keydown", (e) => {
 });
 // Back from an iFit class in another tab: bring Moves up with the timer.
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && rollDay()) render();
   if (document.visibilityState === "visible" && store.getItem("health.class")) { if (location.hash !== "#moves") location.hash = "#moves"; else render(); }
 });
 // Back (Android's back button, or the browser's) changes the page: close any open sheet first,
