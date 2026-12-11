@@ -119,7 +119,7 @@ function todayView() {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", other: "Exercise" };
+const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", work: "Work", other: "Exercise" };
 const CLASS_TYPES = ["Strength", "Cardio", "Yoga", "Stretch", "HIIT", "Walking", "Other"];
 const PLACES = ["Havre des Pas pool", "The sea", "Somewhere else"];
 // iFit's workouts are only in its app (iFIT Workouts, com.ifit.wolf); ifit.com/classes doesn't exist.
@@ -182,7 +182,7 @@ function movesView() {
   ]).slice(0, 60);
   const list = rows.length
     ? `<ul class="sr-list">${rows.map((r) => `<li class="sr-row"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${esc(shortDate(r.d.date))}${r.sub ? " · " + esc(r.sub) : ""}</div></div><span class="sr-row-end">${r.mins ?? "—"}${r.mins ? " min" : ""}</span></li>`).join("")}</ul>`
-    : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, class or meditation.</div>`;
+    : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, class, meditation or a day of physical work.</div>`;
   return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body">${timer}${list}</div>`;
 }
 
@@ -879,7 +879,7 @@ function openSheet(pre = {}) {
   sheetKind = pre.kind || sheetKind;
   const day = state.days[state.index];
   const date = pre.date || (day && day.date <= state.today ? day.date : state.today);
-  const kinds = ["swim", "class", "meditation", "walk", "run"];
+  const kinds = ["swim", "class", "meditation", "walk", "run", "work"];
   sheet.innerHTML = `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">Log something</h2>
    <form id="log">
     <div class="h-kinds" role="group" aria-label="What">${kinds.map((k) => `<button type="button" class="sr-btn sr-btn-secondary" data-kind="${k}" aria-pressed="${k === sheetKind}">${KIND_NAMES[k]}</button>`).join("")}</div>
@@ -887,6 +887,7 @@ function openSheet(pre = {}) {
     <div class="sr-field"><label for="l-min">Minutes</label><input class="sr-input" id="l-min" inputmode="numeric" value="${pre.minutes ?? ""}"></div></div>
     <div class="sr-field" data-for="swim"><label for="l-place">Where</label><select class="sr-select" id="l-place">${PLACES.map((p) => `<option>${p}</option>`).join("")}</select></div>
     <div class="sr-field" data-for="class"><label for="l-class">Kind of class</label><select class="sr-select" id="l-class">${CLASS_TYPES.map((c) => `<option>${c}</option>`).join("")}</select></div>
+    <div class="sr-field" data-for="work"><label for="l-work">What you did</label><input class="sr-input" id="l-work" placeholder="e.g. renovating, gardening"><span class="sr-help">A day on your feet counts towards Move. Leave out long breaks.</span></div>
     <div class="sr-field" data-for="meditation"><label for="l-teacher">Teacher or recording</label><input class="sr-input" id="l-teacher"></div>
     <div class="sr-field"><label for="l-felt">How it felt</label><textarea class="sr-textarea" id="l-felt" rows="2"></textarea><span class="sr-help">Goes into that day's Journal, under Health.</span></div>
     <p class="sr-error" id="l-error" hidden></p>
@@ -911,7 +912,7 @@ async function submitLog(e) {
   const minutes = v("#l-min");
   if (minutes && !/^\d{1,3}$/.test(minutes)) { err.textContent = "Minutes as a number, like 10."; err.hidden = false; return; }
   const place = sheetKind === "swim" && v("#l-place") !== "Somewhere else" ? v("#l-place") : null;
-  const what = sheetKind === "class" ? "iFit " + v("#l-class").toLowerCase() : sheetKind === "meditation" ? v("#l-teacher") : null;
+  const what = sheetKind === "class" ? "iFit " + v("#l-class").toLowerCase() : sheetKind === "meditation" ? v("#l-teacher") : sheetKind === "work" ? v("#l-work") || null : null;
   btn.setAttribute("aria-busy", "true"); err.hidden = true;
   try {
     const date = v("#l-date");
