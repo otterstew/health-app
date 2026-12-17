@@ -1,5 +1,5 @@
 // Health v1.4: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
-import { dayTitle, formatDate, shortDate, morningRows } from "./lib/view.js";
+import { hoursText, dayTitle, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
@@ -18,7 +18,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, steps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
+let state = { days: [], photos: {}, steps: {}, sleeps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -34,7 +34,7 @@ async function load() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
     state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, totals: body.totals, profile: body.profile }));
+    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, totals: body.totals, profile: body.profile }));
     loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
@@ -113,9 +113,11 @@ function todayView() {
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
+  const n = state.sleeps?.[day.date];
+  const night = n ? `<section class="sr-panel" aria-label="The night"><div class="sr-panel-head"><span>The night</span><span class="h-muted">from your watch</span></div><dl class="h-morning"><div><dt>Asleep</dt><dd>${esc(hoursText(n.minutes))}</dd></div><div><dt>Bed to up</dt><dd>${esc(n.bed)} – ${esc(n.woke)}</dd></div></dl></section>` : "";
   const t = state.totals;
   const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></section>` : "";
-  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${night}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -177,7 +179,7 @@ function movesView() {
         <p class="sr-help" style="margin:0 0 var(--s3)">Opens iFit in a new tab and starts a timer here. Come back when you finish and log it.</p>
         <button class="sr-btn sr-btn-primary" id="class-start" type="button">Start an iFit class</button></section>`;
   const rows = state.days.flatMap((d) => [
-    ...d.activities.map((a) => ({ d, name: a.kind === "class" && a.what ? `Class · ${a.what}` : KIND_NAMES[a.kind] ?? "Exercise", sub: a.place || (a.source === "words" ? "From your words" : ""), mins: a.minutes })),
+    ...d.activities.map((a) => ({ d, name: a.kind === "class" && a.what ? `Class · ${a.what}` : KIND_NAMES[a.kind] ?? "Exercise", sub: a.place || (a.source === "words" ? "From your words" : /^Garmin\b/.test(a.what ?? "") ? a.what : ""), mins: a.minutes })),
     ...(d.meditation ? [{ d, name: "Meditation", sub: d.meditation.teacher || "", mins: d.meditation.minutes }] : []),
   ]).slice(0, 60);
   const list = rows.length
@@ -813,7 +815,11 @@ function trendsView() {
   const stepsPanel = `<section class="sr-panel"><div class="sr-panel-head"><span>Steps, a day</span><span class="h-muted">${stSum.days ? `average ${Math.round(stSum.average).toLocaleString("en-GB")}` : "none yet"}</span></div>
     ${stSum.days ? chart({ id: "c-steps", points: st.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value == null ? "no count" : p.value.toLocaleString("en-GB") + " steps"}` })), labels: edgeLabels(st, (p) => shortDay(p.date)) }) + table(["Day", "Steps"], st.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value.toLocaleString("en-GB")]))
       : `<p class="sr-help" style="margin:0">Steps come from your phone through Murmur. <a class="h-link" href="#settings">Set it up in Settings</a>.</p>`}</section>`;
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  const ns = daily(Object.entries(state.sleeps ?? {}).map(([date, x]) => ({ date, minutes: x.minutes })), "minutes", from, to), nSum = summary(ns);
+  const nightsPanel = nSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Hours asleep, a night</span><span class="h-muted">average ${hoursText(Math.round(nSum.average))}</span></div>
+    ${chart({ id: "c-nights", points: ns.map((p) => ({ value: p.value == null ? null : p.value / 60, tip: `${shortDay(p.date)}: ${p.value == null ? "no record" : hoursText(p.value)}` })), labels: edgeLabels(ns, (p) => shortDay(p.date)) })}
+    ${table(["Day", "Asleep"], ns.filter((p) => p.value != null).map((p) => [shortDay(p.date), hoursText(p.value)]))}</section>` : "";
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${nightsPanel}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -848,8 +854,8 @@ function settingsView() {
       <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts swims, classes, walks and runs; Still counts meditation.</p>
       <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
     </section>
-    <section class="sr-panel"><div class="sr-panel-head"><span>Steps and workouts from your phone</span></div>
-      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps your steps in Health Connect, which only an app can read. Murmur reads the daily step totals, and your iFit workouts, and sends them here. Each workout becomes a line in that day's Journal and counts towards Move. On the phone, with Murmur installed, tap this once, then allow Steps and Exercise in its Settings.</p>
+    <section class="sr-panel"><div class="sr-panel-head"><span>Steps, workouts and sleep from your phone and watch</span></div>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps these in Health Connect, which only an app can read. Garmin Connect and iFit write to it; Murmur reads your daily steps, workouts and nights, and sends them here. Each workout becomes a line in that day's Journal and counts towards Move. On the phone, with Murmur installed, tap this once, then allow Steps, Exercise and Sleep in its Settings.</p>
       ${lastSteps()}
       <a class="sr-btn sr-btn-secondary" id="s-drive" href="#settings">Send key to Murmur</a>
     </section>
