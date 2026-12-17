@@ -113,6 +113,7 @@
 .h-table table{width:100%;border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
 .h-table th{text-align:left;color:var(--ink-2);font-weight:600} .h-table td,.h-table th{padding:var(--s1) var(--s2) var(--s1) 0;border-bottom:1px solid var(--line)}
 a.sr-btn{text-decoration:none}
+.h-hero-date{margin:0 0 var(--s2);font:600 var(--t-md)/1.3 var(--font-ui);text-shadow:0 1px 8px rgba(0,0,0,.35)}
 .h-stats4{grid-template-columns:repeat(2,1fr)}
 /* The watch on Today (v1.9): how you're doing, the day's gauges, the night as a bar. */
 .h-howhead{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin:0 var(--s1) var(--s3)}
@@ -147,6 +148,24 @@ a.sr-btn{text-decoration:none}
 .h-fold[open]{padding-bottom:var(--s4)} .h-fold[open] summary{margin-bottom:var(--s2)}
 .h-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .h-grid{stroke:var(--line);stroke-width:1}
+/* More from Garmin (v1.10): day charts, the night's stages, the summary's figures. */
+.h-daychart{touch-action:pan-y;margin-top:var(--s2)}
+.h-area{fill:var(--accent-soft)}
+.h-col{fill:var(--accent)} .h-col[data-band="medium"],.h-col[data-band="high"]{fill:var(--warn)}
+.h-cursor{stroke:var(--ink);stroke-width:1}
+.h-figs-watch{margin:0}
+.h-figs-watch dd .h-sub{display:block;font-weight:400}
+.h-hypno{display:grid;grid-template-columns:var(--s10) 1fr;gap:var(--s2);align-items:stretch;margin-top:var(--s3)}
+.h-hypno svg{height:64px;width:100%}
+.h-hypno-rows{list-style:none;margin:0;padding:0;height:64px;display:grid;grid-template-rows:repeat(4,16px);font-size:var(--t-xs);color:var(--ink-2);line-height:1}
+.h-hypno-rows li{display:flex;align-items:center}
+.h-ticks-hypno{margin-left:calc(var(--s10) + var(--s2))}
+.h-stage{fill:var(--ring-move)}
+.h-stage[data-stage="light"]{opacity:.6} .h-stage[data-stage="rem"]{fill:var(--ring-still)} .h-stage[data-stage="awake"]{fill:var(--ink-3)}
+.h-stages{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--s2)}
+.h-stages dt i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:var(--s1);background:var(--ring-move);vertical-align:-1px}
+.h-stages [data-stage="light"] dt i{opacity:.6} .h-stages [data-stage="rem"] dt i{background:var(--ring-still)} .h-stages [data-stage="awake"] dt i{background:var(--ink-3)}
+
 .h-ringgrid{display:grid;grid-template-columns:auto 1fr;gap:var(--s4);align-items:center}
 .h-ringlegend{display:grid;gap:var(--s2)}
 .h-ringkey{display:grid;grid-template-columns:12px 1fr;column-gap:var(--s2);align-items:center;color:var(--ink);text-decoration:none;min-height:var(--tap);border-radius:var(--r-sm)}
