@@ -18,7 +18,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, steps: {}, sleeps: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
+let state = { days: [], photos: {}, steps: {}, sleeps: {}, wellness: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -34,7 +34,7 @@ async function load() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
     state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, totals: body.totals, profile: body.profile }));
+    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, totals: body.totals, profile: body.profile }));
     loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
@@ -109,15 +109,24 @@ function todayView() {
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
   const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
   const steps = state.steps?.[day.date];
-  const stats = `<div class="sr-stats">${stat(steps != null ? steps.toLocaleString("en-GB") : null, "", "Steps")}${stat(day.sleep, "/10", "Sleep")}${stat(day.stress, "/10", "Stress")}</div>`;
+  const n = state.sleeps?.[day.date];
+  // Sleep is measured by the watch now; his 0-10 sleep score was dropped (Stew, 17 Dec 2026).
+  const stats = `<div class="sr-stats">${stat(steps != null ? steps.toLocaleString("en-GB") : null, "", "Steps")}${stat(n ? hoursText(n.minutes) : null, "", "Asleep")}${stat(day.stress, "/10", "Stress")}</div>`;
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
-  const n = state.sleeps?.[day.date];
   const night = n ? `<section class="sr-panel" aria-label="The night"><div class="sr-panel-head"><span>The night</span><span class="h-muted">from your watch</span></div><dl class="h-morning"><div><dt>Asleep</dt><dd>${esc(hoursText(n.minutes))}</dd></div><div><dt>Bed to up</dt><dd>${esc(n.bed)} – ${esc(n.woke)}</dd></div></dl></section>` : "";
+  const w = state.wellness?.[day.date];
+  const watchRows = w ? [
+    w.stress != null && ["Stress", `${w.stress} average${w.stress_max != null ? `, ${w.stress_max} at most` : ""}`],
+    (w.battery_high != null || w.battery_low != null) && ["Body Battery", `${w.battery_high ?? "—"} high, ${w.battery_low ?? "—"} low`],
+    w.resting_hr != null && ["Resting heart", `${w.resting_hr} bpm`],
+    w.hrv != null && ["HRV overnight", `${w.hrv} ms`],
+  ].filter(Boolean) : [];
+  const watch = watchRows.length ? `<section class="sr-panel" aria-label="The day from your watch"><div class="sr-panel-head"><span>The day</span><span class="h-muted">from your watch</span></div><dl class="h-morning">${watchRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
   const t = state.totals;
   const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></section>` : "";
-  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${night}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${night}${watch}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -150,15 +159,15 @@ function toast(words) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
 }
 
-// --- morning check-in: sleep and stress, for today, until answered ---
+// --- morning check-in: stress, for today, until answered (sleep comes from the watch) ---
 function scoreSelect(id, label) {
   const opts = Array.from({ length: 11 }, (_, i) => `<option value="${i}">${i}</option>`).join("");
   return `<div class="sr-field"><label for="${id}">${label}</label><select class="sr-select" id="${id}"><option value="">—</option>${opts}</select></div>`;
 }
 function checkIn(day) {
-  if (day.date !== state.today || (day.sleep != null && day.stress != null)) return "";
+  if (day.date !== state.today || day.stress != null) return "";
   return `<form class="sr-panel" id="checkin"><div class="sr-panel-head"><span>This morning</span></div>
-    <div class="h-two">${day.sleep == null ? scoreSelect("ci-sleep", "Sleep, 0 to 10") : ""}${day.stress == null ? scoreSelect("ci-stress", "Stress, 0 to 10") : ""}</div>
+    <div class="h-two">${scoreSelect("ci-stress", "Stress, 0 to 10")}</div>
     <p class="sr-error" id="ci-error" hidden></p>
     <div class="h-actions"><button class="sr-btn sr-btn-primary" type="submit">Save</button></div></form>`;
 }
@@ -736,7 +745,7 @@ function wireFood() {
   });
 }
 
-// --- Trends: weeks of moving and meditation, days of sleep, stress and food ---
+// --- Trends: weeks of moving and meditation, nights asleep, days of stress and food ---
 const trends = { range: store.getItem("health.range") || "4w", food: null, foodFrom: null, error: null };
 async function loadTrendFood(from) {
   if ((trends.foodFrom && trends.foodFrom <= from) || trends.asked === from) return;
@@ -819,7 +828,7 @@ function trendsView() {
   const nightsPanel = nSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Hours asleep, a night</span><span class="h-muted">average ${hoursText(Math.round(nSum.average))}</span></div>
     ${chart({ id: "c-nights", points: ns.map((p) => ({ value: p.value == null ? null : p.value / 60, tip: `${shortDay(p.date)}: ${p.value == null ? "no record" : hoursText(p.value)}` })), labels: edgeLabels(ns, (p) => shortDay(p.date)) })}
     ${table(["Day", "Asleep"], ns.filter((p) => p.value != null).map((p) => [shortDay(p.date), hoursText(p.value)]))}</section>` : "";
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${nightsPanel}${score("sleep", "Sleep", "c-sleep")}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${nightsPanel}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -966,11 +975,11 @@ function render() {
   document.getElementById("checkin")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = document.getElementById("ci-error"), btn = e.submitter;
-    const sleep = document.getElementById("ci-sleep")?.value ?? "", stress = document.getElementById("ci-stress")?.value ?? "";
-    if (sleep === "" && stress === "") { err.textContent = "Pick a number for sleep or stress."; err.hidden = false; return; }
+    const stress = document.getElementById("ci-stress")?.value ?? "";
+    if (stress === "") { err.textContent = "Pick a number for stress."; err.hidden = false; return; }
     btn?.setAttribute("aria-busy", "true");
     try {
-      await send("POST", "/scores", { date: state.today, sleep: sleep === "" ? null : Number(sleep), stress: stress === "" ? null : Number(stress) });
+      await send("POST", "/scores", { date: state.today, stress: Number(stress) });
       toast("Saved to today's Journal."); await load();
     } catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
   });
