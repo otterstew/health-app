@@ -2,6 +2,7 @@
 import { hoursText, dayTitle, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay } from "./lib/trends.js";
+import { usual, versus, versusText, stressBand, STRESS_BANDS, nightSpan, syncedText, lastSynced } from "./lib/watch.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor } from "./lib/food.js";
 
@@ -108,25 +109,73 @@ function todayView() {
   const day = state.days[state.index];
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
   const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
-  const steps = state.steps?.[day.date];
-  const n = state.sleeps?.[day.date];
-  // Sleep is measured by the watch now; his 0-10 sleep score was dropped (Stew, 17 Dec 2026).
-  const stats = `<div class="sr-stats">${stat(steps != null ? steps.toLocaleString("en-GB") : null, "", "Steps")}${stat(n ? hoursText(n.minutes) : null, "", "Asleep")}${stat(day.stress, "/10", "Stress")}</div>`;
   const more = day.activities.slice(1).map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
-  const night = n ? `<section class="sr-panel" aria-label="The night"><div class="sr-panel-head"><span>The night</span><span class="h-muted">from your watch</span></div><dl class="h-morning"><div><dt>Asleep</dt><dd>${esc(hoursText(n.minutes))}</dd></div><div><dt>Bed to up</dt><dd>${esc(n.bed)} – ${esc(n.woke)}</dd></div></dl></section>` : "";
-  const w = state.wellness?.[day.date];
-  const watchRows = w ? [
-    w.stress != null && ["Stress", `${w.stress} average${w.stress_max != null ? `, ${w.stress_max} at most` : ""}`],
-    (w.battery_high != null || w.battery_low != null) && ["Body Battery", `${w.battery_high ?? "—"} high, ${w.battery_low ?? "—"} low`],
-    w.resting_hr != null && ["Resting heart", `${w.resting_hr} bpm`],
-    w.hrv != null && ["HRV overnight", `${w.hrv} ms`],
-  ].filter(Boolean) : [];
-  const watch = watchRows.length ? `<section class="sr-panel" aria-label="The day from your watch"><div class="sr-panel-head"><span>The day</span><span class="h-muted">from your watch</span></div><dl class="h-morning">${watchRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
+  // The running totals fold away: they are for looking back, not for the day.
   const t = state.totals;
-  const totals = t ? `<section class="sr-panel"><div class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span style="color:var(--ink-2);font-weight:400">from your Journal</span></div><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></section>` : "";
-  return `${hero(day)}<div class="h-body">${offline}${checkIn(day)}${felt}${ringsPanel(day)}${weekPanel(day)}${stats}${more ? `<ul class="sr-list">${more}</ul>` : ""}${night}${watch}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+  const totals = t ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span class="h-muted">from your Journal</span></summary><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></details>` : "";
+  // Sleep and stress are measured by the watch; his own 0-10 scores and the morning check-in
+  // were dropped (Stew, 17 Dec 2026).
+  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${howPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${dayPanel(day)}${nightPanel(day)}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+}
+
+// --- the watch on Today ---
+// "How you're doing": four figures against his usual (the 14 days before), arrows and words.
+function howPanel(day) {
+  const d = day.date, w = state.wellness ?? {}, s = state.sleeps ?? {};
+  const tiles = [
+    ["sleep", s[d]?.minutes, usual(s, d, (x) => x?.minutes), (v) => hoursText(v), "Asleep"],
+    ["battery", w[d]?.battery_high, usual(w, d, (x) => x?.battery_high), (v) => `${v}`, "Body Battery, high"],
+    ["resting_hr", w[d]?.resting_hr, usual(w, d, (x) => x?.resting_hr), (v) => `${v}<small> bpm</small>`, "Resting heart"],
+    ["hrv", w[d]?.hrv, usual(w, d, (x) => x?.hrv), (v) => `${v}<small> ms</small>`, "HRV overnight"],
+  ];
+  if (tiles.every(([, v]) => v == null)) return "";
+  const arrow = { up: "↑", down: "↓", same: "→" };
+  const cells = tiles.map(([key, v, base, fmt, label]) => {
+    const vs = versus(v, base, key), words = versusText(vs, key);
+    const cmp = v == null ? `<span class="h-vs">Not measured</span>`
+      : words ? `<span class="h-vs" data-tone="${vs.tone}"><span aria-hidden="true">${arrow[vs.dir]}</span> ${esc(words)}</span>`
+      : `<span class="h-vs">No usual yet</span>`;
+    return `<div class="sr-stat h-how"><div class="sr-stat-value">${v == null ? "—" : fmt(v)}</div><div class="sr-stat-label">${label}</div>${cmp}</div>`;
+  }).join("");
+  return `<section aria-label="How you're doing"><div class="h-howhead"><h2 class="sr-display">How you're doing</h2><span class="h-muted">vs your last 2 weeks</span></div><div class="h-how4">${cells}</div></section>`;
+}
+
+// A 0 to 100 bar: Body Battery's low to high, or stress with Garmin's bands.
+const pct = (v) => `${Math.max(0, Math.min(100, v))}%`;
+function dayPanel(day) {
+  const w = state.wellness?.[day.date], steps = state.steps?.[day.date];
+  if (!w && steps == null) return "";
+  const parts = [];
+  if (steps != null) parts.push(`<div class="h-gauge-head"><b>Steps</b><span><b class="h-big">${steps.toLocaleString("en-GB")}</b></span></div>`);
+  const hi = w?.battery_high, lo = w?.battery_low;
+  if (hi != null || lo != null) {
+    const a = lo ?? hi, b = hi ?? lo;
+    const moved = [w.battery_charged != null && `+${w.battery_charged} charged`, w.battery_drained != null && `−${w.battery_drained} drained`].filter(Boolean).join(" · ");
+    parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Body Battery</b><span>${lo ?? "—"} low · ${hi ?? "—"} high</span></div>
+      <div class="h-track" role="img" aria-label="Body Battery from ${lo ?? "unknown"} to ${hi ?? "unknown"} out of 100"><i class="h-fill h-fill-battery" style="left:${pct(a)};width:${pct(b - a)}"></i></div>
+      <div class="h-scale"><span>0</span><span>100</span></div>${moved ? `<p class="h-gauge-note">${moved}</p>` : ""}</div>`);
+  }
+  if (w?.stress != null) {
+    const band = stressBand(w.stress);
+    parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Stress</b><span>${w.stress} average, ${band}${w.stress_max != null ? ` · ${w.stress_max} at most` : ""}</span></div>
+      <div class="h-track h-track-bands" role="img" aria-label="Stress averaged ${w.stress} out of 100, ${band}${w.stress_max != null ? `, at most ${w.stress_max}` : ""}">${STRESS_BANDS.map((x) => `<i class="h-band" style="left:${pct(x.from)};width:${pct(x.to - x.from + (x.from ? 1 : 0))}"></i>`).join("")}<i class="h-fill h-fill-stress" data-band="${band}" style="left:0;width:${pct(w.stress)}"></i>${w.stress_max != null ? `<i class="h-peak" style="left:${pct(w.stress_max)}"></i>` : ""}</div>
+      <div class="h-scale h-scale-4">${STRESS_BANDS.map((x) => `<span>${x.name}</span>`).join("")}</div></div>`);
+  }
+  const synced = syncedText(lastSynced(state.wellness));
+  return `<section class="sr-panel" aria-label="The day from your watch"><div class="sr-panel-head"><span>The day</span><span class="h-muted">${esc(synced ?? "from your watch")}</span></div><div class="h-gauges">${parts.join("")}</div></section>`;
+}
+
+// The night as a bar on a 20:00 to 12:00 line, bed to up, with the hours asleep.
+function nightPanel(day) {
+  const n = state.sleeps?.[day.date];
+  if (!n) return "";
+  const span = nightSpan(n.bed, n.woke);
+  const ticks = [["22:00", 2], ["02:00", 6], ["06:00", 10], ["10:00", 14]].map(([t, h]) => `<span style="left:${pct((h / 16) * 100)}">${t}</span>`).join("");
+  const bar = span ? `<div class="h-track h-track-night" role="img" aria-label="In bed ${esc(n.bed)} to ${esc(n.woke)}"><i class="h-fill h-fill-night" style="left:${pct(span.from * 100)};width:${pct((span.to - span.from) * 100)}"></i>${[2, 6, 10, 14].map((h) => `<i class="h-tick" style="left:${pct((h / 16) * 100)}"></i>`).join("")}</div><div class="h-ticks">${ticks}</div>` : "";
+  return `<section class="sr-panel" aria-label="The night"><div class="sr-panel-head"><span>The night</span><span class="h-muted">from your watch</span></div>
+    <div class="h-gauge-head"><b class="h-big">${esc(hoursText(n.minutes))}</b><span>asleep · bed ${esc(n.bed)}, up ${esc(n.woke)}</span></div>${bar}</section>`;
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -159,20 +208,8 @@ function toast(words) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
 }
 
-// --- morning check-in: stress, for today, until answered (sleep comes from the watch) ---
-function scoreSelect(id, label) {
-  const opts = Array.from({ length: 11 }, (_, i) => `<option value="${i}">${i}</option>`).join("");
-  return `<div class="sr-field"><label for="${id}">${label}</label><select class="sr-select" id="${id}"><option value="">—</option>${opts}</select></div>`;
-}
-function checkIn(day) {
-  if (day.date !== state.today || day.stress != null) return "";
-  return `<form class="sr-panel" id="checkin"><div class="sr-panel-head"><span>This morning</span></div>
-    <div class="h-two">${scoreSelect("ci-stress", "Stress, 0 to 10")}</div>
-    <p class="sr-error" id="ci-error" hidden></p>
-    <div class="h-actions"><button class="sr-btn sr-btn-primary" type="submit">Save</button></div></form>`;
-}
 function todayStub() {
-  // No Journal entry yet today: show a card for today so the check-in and logging have a home.
+  // No Journal entry yet today: show a card for today so logging has a home.
   return { date: state.today, journal_id: null, morning: null, photos: [], activities: [], meditation: null, sleep: null, stress: null, felt: null };
 }
 
@@ -763,26 +800,43 @@ function barPath(x, y, w, h) {
   const base = y + h;
   return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`;
 }
-function chart({ id, points, max, limit, unit, kind = "bar", labels }) {
-  const top = Math.max(max ?? 0, limit ?? 0, ...points.map((p) => p.value ?? 0)) || 1;
-  const yOf = (v) => (H - PAD_B) - ((v / top) * (H - PAD_B - 6));
+// kind "bar" (from the floor), "dot", "range" (p.lo to p.hi) or "line" (broken at gaps).
+// min lifts the floor off 0 (resting heart lives between 50 and 70); grid draws faint lines.
+function chart({ id, points, max, min = 0, limit, unit, kind = "bar", labels, grid = [], limitLabel }) {
+  const vals = points.flatMap((p) => [p.value, p.hi]).filter((v) => v != null);
+  const top = Math.max(max ?? 0, limit ?? 0, ...vals) || 1;
+  const yOf = (v) => (H - PAD_B) - (((v - min) / ((top - min) || 1)) * (H - PAD_B - 6));
   const step = (W - PAD_L) / points.length, gap = Math.min(4, Math.max(2, step * 0.25)), bw = Math.max(1.5, step - gap);
+  const cx = (i) => PAD_L + i * step + step / 2;
   const marks = points.map((p, i) => {
     const x = PAD_L + i * step + gap / 2, tip = esc(p.tip ?? `${p.label}: ${p.value ?? "—"}`);
-    if (p.value == null) return `<rect class="h-hit" x="${x - gap / 2}" y="0" width="${step}" height="${H - PAD_B}" data-tip="${tip}"></rect>`;
-    const mark = kind === "dot"
-      ? `<circle class="h-dot" cx="${x + bw / 2}" cy="${yOf(p.value)}" r="4"></circle>`
+    const hit = `<rect class="h-hit" x="${x - gap / 2}" y="0" width="${step}" height="${H - PAD_B}" data-tip="${tip}"></rect>`;
+    if (kind === "range") {
+      if (p.lo == null || p.hi == null) return hit;
+      const y1 = yOf(p.hi), y2 = yOf(p.lo), r = Math.min(3, bw / 2);
+      return `<rect class="h-bar" x="${x}" y="${y1}" width="${bw}" height="${Math.max(2, y2 - y1)}" rx="${r}"></rect>${hit}`;
+    }
+    if (p.value == null) return hit;
+    const mark = kind === "dot" || kind === "line"
+      ? `<circle class="h-dot" cx="${cx(i)}" cy="${yOf(p.value)}" r="${kind === "line" ? 3 : 4}"></circle>`
       : `<path class="h-bar${p.over ? " over" : ""}" d="${barPath(x, yOf(p.value), bw, (H - PAD_B) - yOf(p.value))}"></path>`;
-    return `${mark}<rect class="h-hit" x="${x - gap / 2}" y="0" width="${step}" height="${H - PAD_B}" data-tip="${tip}"></rect>`;
+    return `${mark}${hit}`;
   }).join("");
-  // The limit is a tick on the y-axis, so its label never sits on the bars.
-  const lim = limit ? `<line class="h-limit" x1="${PAD_L}" x2="${W}" y1="${yOf(limit)}" y2="${yOf(limit)}"></line><text class="h-axis h-axis-lim" x="${PAD_L - 6}" y="${yOf(limit) + 4}" text-anchor="end">${esc(Math.round(limit).toLocaleString("en-GB"))}</text>` : "";
-  const showTop = !limit || Math.abs(yOf(top) - yOf(limit)) > 12;
-  const xl = (labels ?? []).map(([i, t]) => `<text class="h-axis" x="${PAD_L + i * step + step / 2}" y="${H - 4}" text-anchor="middle">${esc(t)}</text>`).join("");
-  return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(points.length + " points; tap a bar for its figure")}">
-    <line class="h-base" x1="${PAD_L}" x2="${W}" y1="${H - PAD_B}" y2="${H - PAD_B}"></line>
+  // Lines join neighbouring days only: a missing day is a gap, never a slope.
+  const runs = kind === "line" ? points.reduce((acc, p, i) => {
+    if (p.value == null) { acc.push([]); return acc; }
+    acc[acc.length - 1].push(`${cx(i)},${yOf(p.value)}`); return acc;
+  }, [[]]).filter((r) => r.length > 1).map((r) => `<polyline class="h-line" points="${r.join(" ")}"></polyline>`).join("") : "";
+  const gridLines = grid.map((g) => `<line class="h-grid" x1="${PAD_L}" x2="${W}" y1="${yOf(g)}" y2="${yOf(g)}"></line><text class="h-axis" x="${PAD_L - 6}" y="${yOf(g) + 4}" text-anchor="end">${g}</text>`).join("");
+  // The limit (or his average) is a tick on the y-axis, so its label never sits on the marks.
+  const lim = limit ? `<line class="h-limit" x1="${PAD_L}" x2="${W}" y1="${yOf(limit)}" y2="${yOf(limit)}"></line><text class="h-axis h-axis-lim" x="${PAD_L - 6}" y="${yOf(limit) + 4}" text-anchor="end">${esc(limitLabel ?? Math.round(limit).toLocaleString("en-GB"))}</text>` : "";
+  const showTop = (!limit || Math.abs(yOf(top) - yOf(limit)) > 12) && !grid.includes(top);
+  const showMin = !limit || Math.abs(yOf(min) - yOf(limit)) > 12;
+  const xl = (labels ?? []).map(([i, t]) => `<text class="h-axis" x="${cx(i)}" y="${H - 4}" text-anchor="middle">${esc(t)}</text>`).join("");
+  return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(points.length + " points; tap a day for its figure")}">
+    ${gridLines}<line class="h-base" x1="${PAD_L}" x2="${W}" y1="${H - PAD_B}" y2="${H - PAD_B}"></line>
     ${showTop ? `<text class="h-axis" x="${PAD_L - 6}" y="${yOf(top) + 4}" text-anchor="end">${esc(Math.round(top).toLocaleString("en-GB"))}</text>` : ""}
-    <text class="h-axis" x="${PAD_L - 6}" y="${H - PAD_B + 4}" text-anchor="end">0</text>${lim}${marks}${xl}</svg>
+    ${showMin ? `<text class="h-axis" x="${PAD_L - 6}" y="${H - PAD_B + 4}" text-anchor="end">${esc(Math.round(min).toLocaleString("en-GB"))}</text>` : ""}${lim}${runs}${marks}${xl}</svg>
     <p class="h-readout" data-for="${id}" aria-live="polite">&nbsp;</p>`;
 }
 const edgeLabels = (pts, fmt) => pts.length ? [[0, fmt(pts[0])], [Math.floor((pts.length - 1) / 2), fmt(pts[Math.floor((pts.length - 1) / 2)])], [pts.length - 1, fmt(pts[pts.length - 1])]] : [];
@@ -804,12 +858,32 @@ function trendsView() {
   const sitting = `<section class="sr-panel"><div class="sr-panel-head"><span>Meditation, minutes a week</span>${weeks.some((w) => w.meditation_minutes) ? "" : `<span class="h-muted">none in this range</span>`}</div>
     ${chart({ id: "c-sit", points: weeks.map((w) => ({ value: w.days ? w.meditation_minutes : null, tip: `${wk(w)}: ${w.meditation_minutes} min` })), unit: "min", labels: edgeLabels(weeks, wk) })}
     ${table(["Week", "Minutes"], weeks.map((w) => [shortDay(w.week), w.meditation_minutes]))}</section>`;
-  const score = (key, label, id) => {
-    const s = daily(state.days, key, from, to), sum = summary(s);
-    return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}, 0 to 10</span><span class="h-muted">${sum.average == null ? "no scores yet" : `average ${sum.average} over ${sum.days} day${sum.days === 1 ? "" : "s"}`}</span></div>
-      ${chart({ id, kind: "dot", max: 10, points: s.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value ?? "no score"}` })), labels: edgeLabels(s, (p) => shortDay(p.date)) })}
-      ${table(["Day", label], s.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value]))}</section>`;
+  // Stress from the watch: Garmin's day average, 0 to 100.
+  const ss = daily(Object.entries(state.wellness ?? {}).map(([date, x]) => ({ date, stress: x.stress })), "stress", from, to), sSum = summary(ss);
+  const stressPanel = sSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Stress, a day</span><span class="h-muted">average ${Math.round(sSum.average)} of 100</span></div>
+    ${chart({ id: "c-stress", kind: "dot", max: 100, grid: [25, 50, 75], points: ss.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value ?? "no reading"}` })), labels: edgeLabels(ss, (p) => shortDay(p.date)) })}
+    ${table(["Day", "Stress"], ss.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value]))}</section>` : "";
+  // The watch: Body Battery's low to high, resting heart and HRV as lines against his average.
+  const wRows = Object.entries(state.wellness ?? {}).map(([date, x]) => ({ date, ...x }));
+  const wDaily = (key) => daily(wRows, key, from, to);
+  const bLo = wDaily("battery_low"), bHi = wDaily("battery_high");
+  const bDays = bHi.filter((p, i) => p.value != null && bLo[i].value != null);
+  const bAvgHi = summary(bHi).average;
+  const batteryPanel = bDays.length ? `<section class="sr-panel"><div class="sr-panel-head"><span>Body Battery, low to high</span><span class="h-muted">highs average ${Math.round(bAvgHi)}</span></div>
+    ${chart({ id: "c-battery", kind: "range", max: 100, grid: [50], points: bHi.map((p, i) => ({ hi: p.value, lo: bLo[i].value, tip: `${shortDay(p.date)}: ${p.value == null || bLo[i].value == null ? "no reading" : `${bLo[i].value} to ${p.value}`}` })), labels: edgeLabels(bHi, (p) => shortDay(p.date)) })}
+    ${table(["Day", "Low", "High"], bHi.map((p, i) => [p, bLo[i]]).filter(([h, l]) => h.value != null || l.value != null).map(([h, l]) => [shortDay(h.date), l.value, h.value]))}</section>` : "";
+  const linePanel = (key, label, unit, id, pad) => {
+    const s = wDaily(key), sum = summary(s);
+    if (!sum.days) return "";
+    const vs = s.map((p) => p.value).filter((v) => v != null);
+    const lo = Math.max(0, Math.floor((Math.min(...vs) - pad) / 5) * 5), hi = Math.ceil((Math.max(...vs) + pad) / 5) * 5;
+    const avg = Math.round(sum.average);
+    return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span><span class="h-muted">average ${avg}${unit}</span></div>
+      ${chart({ id, kind: "line", min: lo, max: hi, limit: sum.days > 1 ? avg : null, points: s.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value == null ? "no reading" : p.value + unit}` })), labels: edgeLabels(s, (p) => shortDay(p.date)) })}
+      ${table(["Day", label], s.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value + unit]))}</section>`;
   };
+  const restingPanel = linePanel("resting_hr", "Resting heart", " bpm", "c-resting", 5);
+  const hrvPanel = linePanel("hrv", "HRV overnight", " ms", "c-hrv", 10);
   const t = calorieTarget(state.profile, state.today), limits = dayLimits(t?.target, state.profile?.weight_kg);
   const foodChart = (key, label, limit, unit, id) => {
     if (!trends.food) return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span></div>${trends.error ? `<p class="sr-error">${esc(trends.error)}</p>` : `<div class="sr-skel" style="height:${H}px;border-radius:var(--r-sm)"></div>`}</section>`;
@@ -828,7 +902,7 @@ function trendsView() {
   const nightsPanel = nSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Hours asleep, a night</span><span class="h-muted">average ${hoursText(Math.round(nSum.average))}</span></div>
     ${chart({ id: "c-nights", points: ns.map((p) => ({ value: p.value == null ? null : p.value / 60, tip: `${shortDay(p.date)}: ${p.value == null ? "no record" : hoursText(p.value)}` })), labels: edgeLabels(ns, (p) => shortDay(p.date)) })}
     ${table(["Day", "Asleep"], ns.filter((p) => p.value != null).map((p) => [shortDay(p.date), hoursText(p.value)]))}</section>` : "";
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${nightsPanel}${score("stress", "Stress", "c-stress")}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${stepsPanel}${sitting}${nightsPanel}${batteryPanel}${restingPanel}${hrvPanel}${stressPanel}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -972,17 +1046,6 @@ function render() {
   $app.querySelectorAll(".h-week a[data-date]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); state.index = state.days.findIndex((d) => d.date === a.dataset.date); render();
   }));
-  document.getElementById("checkin")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const err = document.getElementById("ci-error"), btn = e.submitter;
-    const stress = document.getElementById("ci-stress")?.value ?? "";
-    if (stress === "") { err.textContent = "Pick a number for stress."; err.hidden = false; return; }
-    btn?.setAttribute("aria-busy", "true");
-    try {
-      await send("POST", "/scores", { date: state.today, stress: Number(stress) });
-      toast("Saved to today's Journal."); await load();
-    } catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
-  });
   // The key goes to Murmur (the Drive app, renamed) on this phone by an app link; it never leaves the phone this way.
   document.getElementById("s-drive")?.addEventListener("click", (e) => {
     e.preventDefault();

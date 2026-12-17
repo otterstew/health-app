@@ -114,6 +114,39 @@
 .h-table th{text-align:left;color:var(--ink-2);font-weight:600} .h-table td,.h-table th{padding:var(--s1) var(--s2) var(--s1) 0;border-bottom:1px solid var(--line)}
 a.sr-btn{text-decoration:none}
 .h-stats4{grid-template-columns:repeat(2,1fr)}
+/* The watch on Today (v1.9): how you're doing, the day's gauges, the night as a bar. */
+.h-howhead{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin:0 var(--s1) var(--s3)}
+.h-howhead h2{font-size:var(--t-lg);margin:0;white-space:nowrap}
+.h-how4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.h-how .sr-stat-value small{font-size:var(--t-sm);font-weight:400;color:var(--ink-2)}
+.h-vs{display:block;margin-top:var(--s2);font-size:var(--t-xs);font-weight:600;color:var(--ink-3)}
+.h-vs[data-tone="better"]{color:var(--accent)} .h-vs[data-tone="worse"],.h-vs[data-tone="same"]{color:var(--ink-2)}
+.h-gauges{display:grid;gap:var(--s5)}
+.h-gauge-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);font-size:var(--t-sm);color:var(--ink-2)}
+.h-gauge-head>b{color:var(--ink);font-size:var(--t-md)}
+.h-big{font-size:var(--t-xl);font-weight:700;color:var(--ink)}
+.h-track{position:relative;height:var(--s3);margin-top:var(--s2);border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden}
+.h-track i{position:absolute;top:0;bottom:0;display:block}
+.h-fill{border-radius:var(--r-pill);min-width:var(--s2)}
+.h-fill-battery{background:var(--accent)}
+.h-fill-stress{background:var(--accent);opacity:.9}
+.h-fill-stress[data-band="medium"],.h-fill-stress[data-band="high"]{background:var(--warn)}
+.h-band{border-left:2px solid var(--surface)} .h-band:first-child{border-left:0}
+.h-peak{width:3px;margin-left:-1px;background:var(--ink)}
+.h-scale{display:flex;justify-content:space-between;margin-top:var(--s1);font-size:var(--t-xs);color:var(--ink-2)}
+.h-scale-4{display:grid;grid-template-columns:repeat(4,1fr);text-align:center}
+.h-gauge-note{margin:var(--s1) 0 0;font-size:var(--t-sm);color:var(--ink-2)}
+.h-track-night{height:var(--s5);margin-top:var(--s3);border-radius:var(--r-sm)}
+.h-fill-night{background:var(--ring-move);border-radius:var(--r-sm)}
+.h-tick{width:1px;background:var(--surface);opacity:.7}
+.h-ticks{position:relative;height:var(--s5);font-size:var(--t-xs);color:var(--ink-2)}
+.h-ticks span{position:absolute;top:var(--s1);transform:translateX(-50%)}
+.h-fold{padding-block:var(--s1)} .h-fold summary{cursor:pointer;list-style:none;min-height:var(--tap);align-items:center;margin:0}
+.h-fold summary::-webkit-details-marker{display:none}
+.h-fold summary .h-muted::after{content:" ▾"} .h-fold[open] summary .h-muted::after{content:" ▴"}
+.h-fold[open]{padding-bottom:var(--s4)} .h-fold[open] summary{margin-bottom:var(--s2)}
+.h-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.h-grid{stroke:var(--line);stroke-width:1}
 .h-ringgrid{display:grid;grid-template-columns:auto 1fr;gap:var(--s4);align-items:center}
 .h-ringlegend{display:grid;gap:var(--s2)}
 .h-ringkey{display:grid;grid-template-columns:12px 1fr;column-gap:var(--s2);align-items:center;color:var(--ink);text-decoration:none;min-height:var(--tap);border-radius:var(--r-sm)}
