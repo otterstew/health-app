@@ -166,6 +166,20 @@ a.sr-btn{text-decoration:none}
 .h-spark{display:block;width:72px;height:28px;overflow:visible}
 .h-spark .h-line{stroke-width:1.5}
 .h-span{fill:var(--accent-soft)}
+/* Workouts from the watch (v1.13): a row opens its sheet; the route north up; time in each heart zone. */
+.h-workout .sr-row-end{display:inline-flex;align-items:center;gap:var(--s1);white-space:nowrap}
+.h-workout .sr-row-end svg{color:var(--ink-3)}
+.sr-sheet .h-sec{margin:var(--s6) 0 var(--s2);font-size:var(--t-md)}
+.h-route{margin:var(--s4) 0 0}
+.h-route svg{display:block;width:100%;height:auto;background:var(--surface-2);border-radius:var(--r-md)}
+.h-route .h-line{stroke-width:3}
+.h-route-start{fill:var(--accent)} .h-route-end{fill:var(--surface);stroke:var(--accent);stroke-width:2.5}
+.h-zones{display:flex;height:14px;border-radius:var(--r-sm);overflow:hidden;gap:2px}
+.h-zones i,.h-zone-list dt i{background:var(--ink-3)}
+.h-zone-list{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:var(--s2)}
+.h-zone-list dt i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:var(--s1);vertical-align:-1px}
+.h-zone-list [data-z="2"] dt i,.h-zones [data-z="2"]{background:var(--ring-move)} .h-zone-list [data-z="3"] dt i,.h-zones [data-z="3"]{background:var(--accent)}
+.h-zone-list [data-z="4"] dt i,.h-zones [data-z="4"]{background:var(--ring-still)} .h-zone-list [data-z="5"] dt i,.h-zones [data-z="5"]{background:var(--warn)}
 .h-pin{fill:var(--ink);stroke:var(--surface);stroke-width:2}
 .h-ticks-hypno{margin-left:calc(var(--s10) + var(--s2))}
 .h-stage{fill:var(--ring-move)}

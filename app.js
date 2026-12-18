@@ -3,6 +3,7 @@ import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
 import { usual, versus, versusText, stressBand, STRESS_BANDS, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES } from "./lib/watch.js";
+import { figuresFor, heartOf, pairActivities, routePoints, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor } from "./lib/food.js";
 
@@ -19,7 +20,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, steps: {}, sleeps: {}, wellness: {}, detail: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
+let state = { days: [], photos: {}, steps: {}, sleeps: {}, wellness: {}, detail: {}, workouts: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -35,7 +36,7 @@ async function load() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
     state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, totals: body.totals, profile: body.profile }));
+    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
     loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
@@ -132,7 +133,11 @@ function todayView() {
   const felt = day.felt ? `<p class="sr-felt">“${esc(day.felt)}”<cite>${day.activities.some((a) => a.felt) ? "How it felt, from" : "From"} your Journal</cite></p>` : "";
   const offline = state.error === "offline" ? `<p class="sr-notice" data-tone="warn"><b>Offline.</b> Showing the days saved on this device.</p>` : "";
   // The photo has no headline (Stew, 17 Dec 2026: "Exercise, 45 minutes" was superfluous), so every activity is listed here.
-  const more = day.activities.map((a) => `<li class="sr-row"><div class="sr-row-main">${esc(KIND_NAMES[a.kind] ?? cap(a.kind))}<div class="sr-row-sub">${esc(a.place || a.what || "")}</div></div><span class="sr-row-end">${a.minutes ?? "—"} min</span></li>`).join("");
+  // v1.13: an activity the watch recorded opens its workout (Garmin's figures); a watch workout
+  // that isn't in the Journal (a meditation, say) is listed too.
+  const watched = state.workouts?.[day.date] ?? [], paired = pairActivities(day.activities, watched);
+  const more = day.activities.map((a, i) => activityRow(KIND_NAMES[a.kind] ?? cap(a.kind), a.place || a.what || "", a.minutes, paired[i])).join("")
+    + watched.filter((w) => !paired.includes(w)).map((w) => activityRow(titleOf(w), "From your watch", w.minutes != null ? Math.round(w.minutes) : null, w)).join("");
   const rows = morningRows(day.morning);
   const morning = rows.length ? `<section class="sr-panel" aria-label="The morning"><div class="sr-panel-head"><span>The morning</span></div><dl class="h-morning">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : "";
   // The running totals fold away: they are for looking back, not for the day.
@@ -272,6 +277,55 @@ function meetingsPanel(day) {
   return `<section class="sr-panel" aria-label="Meetings and your heart rate">${head("meetings", "Meetings", rest != null ? `resting ${rest} bpm` : "work calendar")}
     <ul class="sr-list h-meets">${rows}</ul>${got.has_hr ? "" : `<p class="h-gauge-note">No heart rate from the watch for this day yet.</p>`}</section>`;
 }
+// --- Workouts from the watch (v1.13, Murmur 1.38) ---
+// A row opens a sheet with Garmin's figures for its kind, the route of an outdoor swim, walk or run,
+// the heart rate through it (the watch's file, else the day's readings) and the time in each zone.
+function activityRow(name, sub, minutes, w) {
+  const line = w ? [sub && sub !== "Garmin" && !/^Garmin\b/.test(sub) ? sub : w.ifit ? titleOf(w) : "", spanText(w), summaryLine(w)].filter(Boolean).join(" · ") : sub;
+  const inner = `<div class="sr-row-main">${esc(name)}<div class="sr-row-sub">${esc(line)}</div></div><span class="sr-row-end">${minutes ?? "—"} min${w ? ` ${NEXT}` : ""}</span>`;
+  return w ? `<li><button class="sr-row h-meet h-workout" type="button" data-workout="${esc(String(w.id))}">${inner}</button></li>` : `<li class="sr-row">${inner}</li>`;
+}
+function routeSvg(route) {
+  const W = 326, H = 180, r = routePoints(route, W, H, 12);
+  if (!r) return "";
+  const line = r.pts.map((p) => p.join(",")).join(" "), [sx, sy] = r.pts[0], [ex, ey] = r.pts.at(-1);
+  return `<figure class="h-route"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The route, about ${r.metres} metres across, north up">
+    <polyline class="h-line" points="${line}"></polyline><circle class="h-route-end" cx="${ex}" cy="${ey}" r="7"></circle><circle class="h-route-start" cx="${sx}" cy="${sy}" r="4"></circle></svg>
+    <figcaption class="h-gauge-note">North up · about ${r.metres} m across · filled dot: start, ring: finish</figcaption></figure>`;
+}
+function openWorkout(date, id) {
+  const w = (state.workouts?.[date] ?? []).find((x) => String(x.id) === String(id));
+  if (!w) return;
+  const k = workoutKind(w.type), hr = heartOf(w, state.detail?.[date]?.hr);
+  const figs = figuresFor(w, k === "meditation" ? hr : null);
+  const figHtml = figs.length ? `<dl class="h-figs h-figs-watch">${figs.map(([l, v, sm]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}${sm ? `<small>${esc(sm)}</small>` : ""}</dd></div>`).join("")}</dl>` : "";
+  const from = Math.max(0, Math.floor((w.start_min ?? 0) - 3)), to = Math.min(1440, Math.ceil((w.start_min ?? 0) + (w.minutes ?? 0) + 3));
+  let heart = "";
+  if (hr) {
+    const rest = state.wellness?.[date]?.resting_hr, { lo, hi } = heartScale(hr, rest);
+    heart = `<h3 class="h-sec">Heart rate</h3>${dayChart({ id: "w-hr", pts: hr, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to, shade: [w.start_min, w.start_min + (w.minutes ?? 0)],
+      label: `Heart rate through the ${titleOf(w).toLowerCase()}, ${Math.min(...hr.map((p) => p[1]))} to ${Math.max(...hr.map((p) => p[1]))} beats a minute` })}`;
+  }
+  let temps = "";
+  if (Array.isArray(w.temps) && w.temps.length > 1) {
+    const vals = w.temps.map((p) => p[1]), lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
+    temps = `<h3 class="h-sec">${k === "swim" ? "Temperature at the watch" : "Temperature"}</h3>${dayChart({ id: "w-temp", pts: w.temps, lo, hi, unit: "°C", from, to,
+      label: `Temperature at the watch, ${Math.min(...vals)} to ${Math.max(...vals)} degrees` })}
+      ${k === "swim" ? `<p class="h-gauge-note">The watch sits on your wrist, so it reads warm at first and settles towards the water's temperature.</p>` : ""}`;
+  }
+  const zones = zonesOf(w);
+  const zoneHtml = zones ? `<h3 class="h-sec">Time in each heart zone</h3><div class="h-zones" role="img" aria-label="${esc(zones.map(([l, m]) => `${l} ${m} min`).join(", "))}">${zones.map(([l, m, sh], i) => sh ? `<i data-z="${i + 1}" style="flex:${sh}"></i>` : "").join("")}</div>
+    <dl class="h-figs h-zone-list">${zones.map(([l, m], i) => `<div data-z="${i + 1}"><dt><i></i>${esc(l)}</dt><dd>${m}<small> min</small></dd></div>`).join("")}</dl>` : "";
+  const ex = w.figures?.exercises?.length ? `<h3 class="h-sec">What the watch counted</h3><ul class="sr-list">${w.figures.exercises.map((x) => `<li class="sr-row"><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${[x.sets ? `${x.sets} set${x.sets === 1 ? "" : "s"}` : "", x.minutes ? `${x.minutes} min` : ""].filter(Boolean).join(" · ")}</div></div><span class="sr-row-end">${x.reps ?? "—"} reps</span></li>`).join("")}</ul>
+    <p class="h-gauge-note">The watch guesses the exercise and only starts a new set when you press the lap button.</p>` : "";
+  const sub = [formatDate(date), spanText(w), w.ifit ? "with the watch" : ""].filter(Boolean).join(", ");
+  showSheet(`${sheetHead(esc(titleOf(w)))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(sub)}</p>
+    ${figHtml}${routeSvg(w.route)}${heart}${temps}${zoneHtml}${ex}
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="w-close">Close</button></div>`);
+  wireDayCharts(sheet);
+  sheet.querySelector("#w-close").addEventListener("click", closeSheet);
+}
+
 function openMeeting(date, id, picked = null) {
   const got = meet.byDate[date], m = got?.meetings.find((x) => x.id === id);
   if (!m) return;
@@ -1275,6 +1329,7 @@ function render() {
   wireFood();
   wireTrends();
   wireDayCharts();
+  $app.querySelectorAll("[data-workout]").forEach((b) => b.addEventListener("click", () => openWorkout(state.days[state.index].date, b.dataset.workout)));
   $app.querySelectorAll("[data-meeting]").forEach((b) => b.addEventListener("click", () => openMeeting(state.days[state.index].date, b.dataset.meeting)));
   document.getElementById("newer")?.addEventListener("click", () => { state.index = Math.max(0, state.index - 1); render(); });
   document.getElementById("older")?.addEventListener("click", () => { state.index = Math.min(state.days.length - 1, state.index + 1); render(); });
