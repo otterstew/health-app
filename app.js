@@ -624,7 +624,7 @@ function openCard(key, date) {
   const seg = `<div class="sr-seg" role="group" aria-label="Range">${CARD_RANGES.map((r) => `<button type="button" data-crange="${r.id}" aria-pressed="${r.id === cardRange.id}">${r.label}</button>`).join("")}</div>`;
   showSheet(`${sheetHead(esc(c.title))}${nav}<div class="h-cardday">${c.day || `<p class="sr-help">Nothing from the watch for this day.</p>`}</div>
     <div class="h-cardhist"><h3 class="h-sec">${esc(c.histTitle)}</h3>${seg}</div>${c.hist}
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Close</button></div>`);
+    <button type="button" class="sr-btn sr-btn-secondary h-closefoot" id="sheet-close">Close</button>`);
   sheet.classList.add("h-big");
   wireDayCharts(sheet);
   wireBarCharts(sheet);
@@ -645,7 +645,7 @@ function enlarge(section) {
   body.querySelectorAll("details").forEach((d) => { d.open = true; });
   const range = RANGES.find((r) => r.id === trends.range)?.label ?? "";
   showSheet(`${sheetHead(esc(title))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">The last ${esc(range.toLowerCase())}</p>${body.innerHTML}
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Close</button></div>`);
+    <button type="button" class="sr-btn sr-btn-secondary h-closefoot" id="sheet-close">Close</button>`);
   sheet.classList.add("h-big");
   wireBarCharts(sheet);
 }
@@ -820,8 +820,11 @@ function recipesView() {
 // The sheet, in food modes. Reuses #sheet; the camera is stopped whenever it closes.
 let camera = null, scanTimer = null, scanRun = 0;
 function stopCamera() { scanRun++; clearTimeout(scanTimer); scanTimer = null; camera?.getTracks().forEach((t) => t.stop()); camera = null; }
-function showSheet(html) { sheet.classList.remove("h-big"); sheet.innerHTML = html; sheet.hidden = scrim.hidden = false; sheet.querySelector("#sheet-close")?.addEventListener("click", closeSheet); }
-const sheetHead = (title) => `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">${title}</h2>`;
+function showSheet(html) { sheet.classList.remove("h-big"); sheet.innerHTML = html; sheet.hidden = scrim.hidden = false; sheet.querySelectorAll("#sheet-close, .h-sheetx").forEach((b) => b.addEventListener("click", closeSheet)); }
+// Every sheet's title has a round × beside it (Stew, 18 Dec 2026: "the close option is not very clear"); in an
+// opened card the title bar stays at the top while the sheet scrolls.
+const CLOSE_X = ic('<path d="M6 6l12 12M18 6 6 18"/>');
+const sheetHead = (title) => `<div class="h-sheethead"><h2 class="sr-display" id="sheet-title">${title}</h2><button type="button" class="h-sheetx" aria-label="Close">${CLOSE_X}</button></div>`;
 
 // Scanning: a sharp, focused picture (the browser's default is a small one, too soft for
 // a barcode), one read at a time, and a code is trusted only when the same number comes
@@ -1482,7 +1485,7 @@ function openSheet(pre = {}) {
   const day = state.days[state.index];
   const date = pre.date || (day && day.date <= state.today ? day.date : state.today);
   const kinds = ["swim", "class", "meditation", "walk", "run", "work"];
-  sheet.innerHTML = `<h2 class="sr-display" id="sheet-title" style="font-size:var(--t-xl);margin:0 0 var(--s3)">Log something</h2>
+  sheet.innerHTML = `${sheetHead("Log something")}
    <form id="log">
     <div class="h-kinds" role="group" aria-label="What">${kinds.map((k) => `<button type="button" class="sr-btn sr-btn-secondary" data-kind="${k}" aria-pressed="${k === sheetKind}">${KIND_NAMES[k]}</button>`).join("")}</div>
     <div class="h-two"><div class="sr-field"><label for="l-date">Day</label><input class="sr-input" type="date" id="l-date" value="${date}" max="${state.today}"></div>
@@ -1501,6 +1504,7 @@ function openSheet(pre = {}) {
     sheetKind = b.dataset.kind; sheet.querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", x === b)); show();
   }));
   sheet.querySelector("#sheet-close").addEventListener("click", () => closeSheet());
+  sheet.querySelector(".h-sheetx").addEventListener("click", () => closeSheet());
   sheet.querySelector("#log").addEventListener("submit", submitLog);
   sheet.hidden = scrim.hidden = false;
   sheet.querySelector(`[data-kind="${sheetKind}"]`).focus();

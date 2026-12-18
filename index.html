@@ -252,6 +252,13 @@ a.sr-btn{text-decoration:none}
 .h-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 .h-trio>div{display:grid;gap:2px}
 .h-trio-l{font-size:var(--t-sm);color:var(--ink-2)} .h-trio b{font-size:var(--t-xl)} .h-trio-s{font-size:var(--t-xs);color:var(--ink-3)}
+/* Sheet title with a clear close (v1.14.1). */
+.h-sheethead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3);margin:0 0 var(--s3)}
+.h-sheethead h2{font-size:var(--t-xl);margin:0;min-width:0}
+.h-sheetx{flex:none;width:var(--tap);height:var(--tap);margin:-6px -6px 0 0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent-soft);color:var(--ink);cursor:pointer}
+.h-sheetx svg{width:22px;height:22px}
+.h-big .h-sheethead{position:sticky;top:calc(-1 * var(--s3));z-index:2;background:var(--surface);margin:calc(-1 * var(--s3)) calc(-1 * var(--s4)) var(--s3);padding:var(--s3) var(--s4) var(--s2);align-items:center}
+.h-closefoot{display:block;width:100%;margin-top:var(--s5)}
 /* Cards that open (v1.13): a chevron in the head; the whole card is a target too. */
 .h-card{cursor:pointer}
 .h-headend{display:inline-flex;align-items:center;gap:var(--s1);min-width:0}
