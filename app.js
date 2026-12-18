@@ -6,7 +6,7 @@ import { usual, versus, versusText, stressBand, STRESS_BANDS, nightSpan, syncedT
 import { CARD_RANGES, cardFrom, facts, dayStats, bandShares, bandDays, stageShares, weekByDay } from "./lib/cards.js";
 import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
-import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor } from "./lib/food.js";
+import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName } from "./lib/food.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
 const FROM = "2026-09-01";
@@ -920,6 +920,8 @@ const mealLabel = (id) => (MEALS.find((m) => m.id === id)?.label ?? "Snacks").to
 
 /** A food's or recipe's usual amount (the last one logged), its words and calories. Null if never logged. */
 function usualFor(kind, x) {
+  // Something eaten before that isn't a saved food (a photo's guess, quick kcal): the same again.
+  if (x.again) { const r = x.from; return { body: { again: x.again }, words: amountText(r), kcal: r.nutrients?.kcal }; }
   const u = food.usual?.[`${kind}:${x.id}`];
   if (!u) return null;
   if (kind === "recipe") return u.servings > 0 ? { body: { recipe_id: x.id, servings: u.servings }, words: amountText({ servings: u.servings }), kcal: forServings(x.per_serving, u.servings).kcal } : null;
@@ -934,22 +936,24 @@ function openAdd(meal = defaultMeal(), list = "recent") {
   const recipesById = new Map(food.recipes.map((r) => [r.id, r]));
   const entries = list === "often"
     ? (food.often ?? []).map((k) => { const [kind, id] = k.split(":"); const x = kind === "food" ? foodsById.get(id) : recipesById.get(id); return x ? { kind, x } : null; }).filter(Boolean)
-    : food.recent.slice(0, 12).map((x) => ({ kind: "food", x }));
+    : list === "meals" ? [] : recentEntries(foodsById, recipesById);
+  const meals = list === "meals" ? pastMeals(food.past, food.date) : [];
   const rowOf = ({ kind, x }, i) => {
     const u = usualFor(kind, x);
     const sub = u ? `${esc(u.words)} · ${kcalText(u.kcal)} kcal` : kind === "food" ? `${kcalText(x.per100?.kcal)} kcal per 100 g` : `${kcalText(x.per_serving?.kcal)} kcal a serving`;
     return `<li class="sr-row"><button class="h-rowbtn" data-open="${i}"><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${sub}</div></div></button>
       <button class="h-plus" data-quickadd="${i}" aria-label="${u ? `Add ${esc(u.words)} of ${esc(x.name)}` : `Add ${esc(x.name)}`}">+</button></li>`;
   };
-  const empty = list === "often" ? "Foods you log twice or more in two months show here." : "Foods you've logged show here, ready to add again.";
+  const empty = list === "often" ? "Foods you log twice or more in two months show here." : list === "meals" ? "Meals from the last six weeks show here, ready to have again." : "Foods you've logged show here, ready to add again.";
+  const mealRow = (m, i) => `<li class="sr-row"><button class="h-rowbtn" data-meal="${i}"><div class="sr-row-main">${esc(MEALS.find((x) => x.id === m.meal)?.label ?? "Snacks")} · ${esc(dayName(m.date))} ${esc(shortDate(m.date))}<div class="sr-row-sub">${esc(listWords(m.items.map((it) => plainName(it.name))))}</div></div><span class="sr-row-end">${kcalText(m.total.kcal)}</span></button></li>`;
   showSheet(`${sheetHead(`${ahead ? "Plan" : "Add to"} ${mealLabel(meal)}`)}
     <form id="q-form" role="search"><label class="h-search h-search-in"><span class="sr-visually-hidden">Search for a food</span><input id="q" type="search" autocomplete="off" placeholder="Search for a food"></label></form>
     <div id="q-out"></div><p class="sr-error" id="q-error" hidden></p>
     <div class="h-ways" id="ways">
       <button type="button" id="w-scan">${ICONS.scan}Scan</button><button type="button" id="w-photo">${ICONS.photo}Photo</button>
       <a href="#recipes" id="w-recipes">${ICONS.book}Recipes</a><button type="button" id="w-quick">${ICONS.quick}Quick kcal</button></div>
-    <div id="lists"><div class="sr-seg" role="group" aria-label="Which foods"><button type="button" data-list="recent" aria-pressed="${list === "recent"}">Recent</button><button type="button" data-list="often" aria-pressed="${list === "often"}">Often</button></div>
-    ${entries.length ? `<ul class="sr-list h-addlist">${entries.map(rowOf).join("")}</ul>` : `<p class="sr-help">${empty}</p>`}</div>
+    <div id="lists"><div class="sr-seg" role="group" aria-label="Which foods"><button type="button" data-list="recent" aria-pressed="${list === "recent"}">Recent</button><button type="button" data-list="often" aria-pressed="${list === "often"}">Often</button><button type="button" data-list="meals" aria-pressed="${list === "meals"}">Meals</button></div>
+    ${entries.length ? `<ul class="sr-list h-addlist">${entries.map(rowOf).join("")}</ul>` : meals.length ? `<ul class="sr-list h-addlist">${meals.map(mealRow).join("")}</ul>` : `<p class="sr-help">${empty}</p>`}</div>
     <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Done</button><button type="button" class="sr-btn sr-btn-quiet" id="q-label">Type one from a label</button></div>`);
   const q = (id) => sheet.querySelector(id), input = q("#q");
   sheet.querySelectorAll("[data-list]").forEach((b) => b.addEventListener("click", () => openAdd(meal, b.dataset.list)));
@@ -962,6 +966,7 @@ function openAdd(meal = defaultMeal(), list = "recent") {
     const { kind, x } = entries[Number(b.dataset.open)];
     openAmount(kind === "food" ? { food: x, meal } : { recipe: x, meal });
   }));
+  sheet.querySelectorAll("[data-meal]").forEach((b) => b.addEventListener("click", () => openMealAgain(meals[Number(b.dataset.meal)], meal)));
   sheet.querySelectorAll("[data-quickadd]").forEach((b) => b.addEventListener("click", async () => {
     const { kind, x } = entries[Number(b.dataset.quickadd)], u = usualFor(kind, x);
     if (!u) { openAmount(kind === "food" ? { food: x, meal } : { recipe: x, meal }); return; }
@@ -979,11 +984,19 @@ function openAdd(meal = defaultMeal(), list = "recent") {
     q("#ways").hidden = q("#lists").hidden = true;
     out.innerHTML = `<div class="sr-panel sr-skel" style="height:120px"></div>`;
     try {
-      const { saved, found } = await send("GET", `/food/search?q=${encodeURIComponent(term)}`);
+      const { saved, found, past = [] } = await send("GET", `/food/search?q=${encodeURIComponent(term)}`);
+      // Eaten before but never saved as a food (a plate photo's guesses, quick kcal): the latest of each, from the
+      // search and from the last six weeks already loaded.
+      const before = pastItems([...past, ...(food.past ?? [])].filter((r, i, all) => all.findIndex((y) => y.id === r.id) === i), term).slice(0, 8);
+      const pastRow = (p, i) => `<li class="sr-row"><button class="h-rowbtn" data-past="${i}"><div class="sr-row-main">${esc(p.name)}<div class="sr-row-sub">${p.estimate ? "From a photo" : "Typed in"}, ${esc(shortDate(p.date))} · ${esc(amountText(p))} · ${kcalText(p.nutrients.kcal)} kcal</div></div></button>
+          <button class="h-plus" data-pastadd="${i}" aria-label="Add ${esc(amountText(p))} of ${esc(p.name)} again">+</button></li>`;
       const row = (f, i, src) => `<li class="sr-row"><button class="h-rowbtn" data-pick="${src}:${i}"><div class="sr-row-main">${esc(f.name)}<div class="sr-row-sub">${esc(f.brand || (src === "saved" ? "Saved" : "Open Food Facts"))} · ${kcalText(f.per100.kcal)} kcal, fat ${g(f.per100.fat)} per 100 g</div></div></button></li>`;
-      out.innerHTML = saved.length || found.length
-        ? `<ul class="sr-list">${saved.map((f, i) => row(f, i, "saved")).join("")}${found.map((f, i) => row(f, i, "found")).join("")}</ul>`
+      out.innerHTML = saved.length || found.length || before.length
+        ? `${before.length ? `<div class="h-meal-h"><span>Eaten before</span></div><ul class="sr-list">${before.map(pastRow).join("")}</ul>` : ""}
+           ${saved.length || found.length ? `${before.length ? `<div class="h-meal-h"><span>Foods</span></div>` : ""}<ul class="sr-list">${saved.map((f, i) => row(f, i, "saved")).join("")}${found.map((f, i) => row(f, i, "found")).join("")}</ul>` : ""}`
         : `<p class="sr-help">Nothing found. Type it in from the label instead.</p>`;
+      out.querySelectorAll("[data-past]").forEach((b) => b.addEventListener("click", () => { const a = againAs(before[Number(b.dataset.past)]); a.x.from = before[Number(b.dataset.past)]; openAmount(a.kind === "food" ? { food: a.x, meal } : { recipe: a.x, meal }); }));
+      out.querySelectorAll("[data-pastadd]").forEach((b) => b.addEventListener("click", () => addAgain(b, before[Number(b.dataset.pastadd)], meal)));
       out.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", async () => {
         const [src, i] = b.dataset.pick.split(":");
         let f = (src === "saved" ? saved : found)[Number(i)];
@@ -993,6 +1006,89 @@ function openAdd(meal = defaultMeal(), list = "recent") {
     } catch (x) { out.innerHTML = ""; err.textContent = x.message; err.hidden = false; }
   });
   input.addEventListener("input", () => { if (!input.value.trim()) { q("#q-out").innerHTML = ""; q("#ways").hidden = q("#lists").hidden = false; } });
+}
+
+/** "A, B and C", or "A, B, C and 2 more". */
+function listWords(names, max = 3) {
+  const n = names.filter(Boolean);
+  if (n.length <= 1) return n[0] ?? "";
+  if (n.length <= max) return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+  return `${n.slice(0, max).join(", ")} and ${n.length - max} more`;
+}
+
+/**
+ * Recent, newest first, from what was logged: saved foods and recipes, and things eaten before that were never
+ * saved as foods (a plate photo's guesses, quick kcal). Saved foods not in the last six weeks follow.
+ */
+function recentEntries(foodsById, recipesById, max = 15) {
+  const out = [], seen = new Set();
+  const others = new Map(pastItems(food.past).map((p) => [p.id, p]));
+  for (const r of [...(food.past ?? [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))) {
+    let e = null, key;
+    if (r.food_id) { key = "f:" + r.food_id; const x = foodsById.get(r.food_id); if (x) e = { kind: "food", x }; }
+    else if (r.recipe_id) { key = "r:" + r.recipe_id; const x = recipesById.get(r.recipe_id); if (x) e = { kind: "recipe", x }; }
+    else { key = "p:" + plainName(r.name).toLowerCase(); const p = others.get(r.id); if (p) { const a = againAs(p); a.x.from = p; e = a; } }
+    if (!e || seen.has(key)) continue;
+    seen.add(key); out.push(e);
+    if (out.length >= max) return out;
+  }
+  for (const x of food.recent) if (!seen.has("f:" + x.id) && out.length < max) { seen.add("f:" + x.id); out.push({ kind: "food", x }); }
+  return out;
+}
+
+/** The + on something eaten before: the same amount again, to this meal. */
+async function addAgain(b, p, meal) {
+  const ahead = food.date > state.today;
+  b.setAttribute("aria-busy", "true");
+  try {
+    const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, again: p.id });
+    food.log.push(item); render(); b.textContent = "✓"; b.disabled = true; b.removeAttribute("aria-busy");
+    toast(`${ahead ? "Planned" : "Added"} ${p.name} to ${mealLabel(meal)}.`); loadFoodDays();
+  } catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
+}
+
+// A whole meal again: every item of a past meal, as it was, to this one. Untick what isn't there this time.
+function openMealAgain(m, meal) {
+  const t = foodTarget(), ahead = food.date > state.today, isToday = food.date === state.today;
+  const already = addUp(food.log);
+  const label = MEALS.find((x) => x.id === m.meal)?.label ?? "Snacks";
+  showSheet(`${sheetHead(`${esc(label)} again`)}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">As you had it on ${esc(formatDate(m.date))}. Untick what isn't there this time; change an amount afterwards by removing it and adding it again.</p>
+    <form id="ma"><ul class="sr-list">${m.items.map((it, i) => `<li class="sr-row"><label class="sr-check"><input type="checkbox" id="ma-${i}" checked aria-label="Include ${esc(plainName(it.name))}"></label><div class="sr-row-main">${esc(plainName(it.name))}<div class="sr-row-sub">${esc(amountText(it))}</div></div><span class="sr-row-end">${kcalText(it.nutrients?.kcal)}</span></li>`).join("")}</ul>
+    <div class="sr-panel h-before" id="ma-out" style="margin-top:var(--s3)"></div>
+    <div class="sr-field"><label for="ma-meal">Meal</label><select class="sr-select" id="ma-meal">${MEALS.map((x) => `<option value="${x.id}" ${x.id === meal ? "selected" : ""}>${x.label}</option>`).join("")}</select></div>
+    <p class="sr-error" id="ma-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="ma-back">Back</button><button class="sr-btn sr-btn-primary" type="submit">${ahead ? "Plan them" : "Add them"}</button></div></form>`);
+  const q = (id) => sheet.querySelector(id);
+  const chosen = () => m.items.filter((_, i) => q(`#ma-${i}`).checked);
+  const draw = () => {
+    const n = addUp(chosen()), left = leaves(already.kcal, n.kcal, t?.target);
+    const day = isToday ? "today" : ahead ? "that day's plan" : "the day";
+    q("#ma-out").innerHTML = `<div class="h-bigtwo"><div><div class="h-target">${kcalText(n.kcal ?? 0)}<small> kcal</small></div></div><div><div class="h-target">${g(n.fat ?? 0)}<small> fat</small></div></div></div>
+      ${left ? `<p class="h-left" ${left.over ? 'data-state="over"' : ""}>${cap(day)} would be ${left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal under target`}</p>` : ""}`;
+  };
+  draw();
+  q("#ma").addEventListener("input", draw);
+  q("#ma-back").addEventListener("click", () => openAdd(meal, "meals"));
+  q("#ma").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = q("#ma-error"), btn = e.submitter, list = chosen();
+    if (!list.length) { err.textContent = "Tick at least one thing."; err.hidden = false; return; }
+    btn?.setAttribute("aria-busy", "true"); err.hidden = true;
+    let done = 0;
+    const to = q("#ma-meal").value;
+    try {
+      for (const it of list) {
+        const { item } = await send("POST", "/food/log", { date: food.date, meal: to, planned: ahead, again: it.id });
+        food.log.push(item); done++;
+      }
+      closeSheet(); toast(`${ahead ? "Planned" : "Added"} ${done} ${done === 1 ? "thing" : "things"} to ${mealLabel(to)}.`);
+      if (currentTab() !== "food") location.hash = "#food"; else render();
+      loadFood();
+    } catch (x) {
+      err.textContent = done ? `Added ${done}, then: ${x.message}` : x.message; err.hidden = false; btn?.removeAttribute("aria-busy");
+      m.items.forEach((it, i) => { if (list.indexOf(it) > -1 && list.indexOf(it) < done) q(`#ma-${i}`).checked = false; }); draw();
+    }
+  });
 }
 
 // Quick kcal: when there's nothing to weigh or scan, just the calories (and fat if known).
@@ -1061,8 +1157,8 @@ function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
        <div class="h-two"><div class="sr-field"><label for="a-n">Amount</label><input class="sr-input" id="a-n" inputmode="decimal" value="${n0}"></div>
          <div class="sr-field"><label for="a-unit">Of</label><select class="sr-select" id="a-unit"><option value="g" ${unit0 === "g" ? "selected" : ""}>grams</option>${portions.map((p) => `<option value="${esc(p.name)}" ${p.name === unit0 ? "selected" : ""}>${unitName(p)}</option>`).join("")}</select></div></div>
        <p class="sr-help" id="a-grams" style="margin:calc(-1 * var(--s2)) 0 var(--s3)"></p>
-       ${portions.some((p) => p.name === "pack") ? "" : `<button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addpack">Ate the whole pack? Add its weight from the label</button>`}
-       <button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addp">Add a portion, like one biscuit or a teaspoon</button>`
+       ${f.again ? `<p class="sr-help">A serving is what you had last time.</p>` : `${portions.some((p) => p.name === "pack") ? "" : `<button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addpack">Ate the whole pack? Add its weight from the label</button>`}
+       <button type="button" class="sr-btn sr-btn-quiet h-addportion" id="a-addp">Add a portion, like one biscuit or a teaspoon</button>`}`
     : `<div class="sr-field"><label for="a-s">Servings${r.servings ? ` (the recipe makes ${r.servings})` : ""}</label><select class="sr-select" id="a-s">${[0.5, 1, 1.5, 2, 3].map((n) => `<option value="${n}" ${n === 1 ? "selected" : ""}>${amountText({ servings: n })}</option>`).join("")}</select></div>`;
   const buttons = ahead
     ? `<button class="sr-btn sr-btn-primary" type="submit" value="plan">Plan it</button>`
@@ -1114,11 +1210,12 @@ function openAmount({ food: f, recipe: r, unit: startUnit, meal: givenMeal }) {
     const err = q("#a-error"), btn = e.submitter, plan = btn?.value === "plan";
     const body = { date: food.date, meal: q("#a-meal").value, planned: plan };
     if (f) {
-      body.food_id = f.id;
       const u = q("#a-unit").value, n = Number(q("#a-n").value.replace(",", "."));
       if (!(n > 0)) { err.textContent = u === "g" ? "Grams as a number, like 150." : "How many, as a number, like 2 or 0.5."; err.hidden = false; return; }
-      if (u === "g") body.grams = n; else body.portion = { name: u, count: n };
-    } else { body.recipe_id = r.id; body.servings = Number(q("#a-s").value); }
+      if (f.again) { body.again = f.again; body.grams = grams(); } // eaten before: a copy at this weight
+      else { body.food_id = f.id; if (u === "g") body.grams = n; else body.portion = { name: u, count: n }; }
+    } else if (r.again) { body.again = r.again; body.servings = Number(q("#a-s").value); }
+    else { body.recipe_id = r.id; body.servings = Number(q("#a-s").value); }
     btn?.setAttribute("aria-busy", "true");
     try { const { item } = await send("POST", "/food/log", body); food.log.push(item); closeSheet(); toast(`${plan ? "Planned" : "Logged"} ${f ? f.name : r.name}.`); if (currentTab() !== "food") location.hash = "#food"; else render(); loadFood(); }
     catch (x) { err.textContent = x.message; err.hidden = false; btn?.removeAttribute("aria-busy"); }
