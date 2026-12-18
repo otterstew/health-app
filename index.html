@@ -252,6 +252,25 @@ a.sr-btn{text-decoration:none}
 .h-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 .h-trio>div{display:grid;gap:2px}
 .h-trio-l{font-size:var(--t-sm);color:var(--ink-2)} .h-trio b{font-size:var(--t-xl)} .h-trio-s{font-size:var(--t-xs);color:var(--ink-3)}
+/* Cards that open (v1.13): a chevron in the head; the whole card is a target too. */
+.h-card{cursor:pointer}
+.h-headend{display:inline-flex;align-items:center;gap:var(--s1);min-width:0}
+.h-open{width:36px;height:36px;margin:-8px -10px -8px 0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--ink-3);cursor:pointer;flex:none}
+.h-open svg{width:18px;height:18px}
+.sr-panel-head .h-open{margin-left:auto}
+button.h-how{display:block;width:100%;font:inherit;color:inherit;text-align:inherit;border:0;cursor:pointer}
+.h-trio-b{display:grid;gap:2px;font:inherit;color:inherit;text-align:inherit;background:none;border:0;padding:0;cursor:pointer}
+.sr-sheet.h-big{max-height:96vh;min-height:70vh}
+@media (min-width:900px){.sr-sheet.h-big{width:600px;max-height:none}}
+.h-cardnav{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin:calc(-1 * var(--s2)) calc(-1 * var(--s2)) var(--s2);font-weight:600}
+.h-cardnav .h-muted{font-weight:400}
+.h-cardhist{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin:var(--s5) 0 var(--s2);padding-top:var(--s4);border-top:1px solid var(--line)}
+.h-cardhist h3{margin:0;font-size:var(--t-md)}
+.h-cardfigs{margin:var(--s3) 0 0} .h-cardfigs dd{font-size:var(--t-lg)}
+.h-shares{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:var(--s3);background:var(--line)}
+.h-shares i{display:block;background:var(--accent)}
+.h-shares i[data-band="rest"]{opacity:.45} .h-shares i[data-band="medium"]{background:var(--warn);opacity:.7} .h-shares i[data-band="high"]{background:var(--warn)}
+.h-big .h-table[open] table{margin-top:var(--s2)}
 [hidden]{display:none!important}
 </style>
 </head>
