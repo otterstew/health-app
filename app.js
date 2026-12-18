@@ -4,7 +4,7 @@ import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
 import { usual, versus, versusText, stressBand, STRESS_BANDS, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES } from "./lib/watch.js";
 import { CARD_RANGES, cardFrom, facts, dayStats, bandShares, bandDays, stageShares, weekByDay } from "./lib/cards.js";
-import { figuresFor, heartOf, pairActivities, routePoints, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
+import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor } from "./lib/food.js";
 
@@ -289,13 +289,29 @@ function activityRow(name, sub, minutes, w) {
   const inner = `<div class="sr-row-main">${esc(name)}<div class="sr-row-sub">${esc(line)}</div></div><span class="sr-row-end">${minutes ?? "—"} min${w ? ` ${NEXT}` : ""}</span>`;
   return w ? `<li><button class="sr-row h-meet h-workout" type="button" data-workout="${esc(String(w.id))}">${inner}</button></li>` : `<li class="sr-row">${inner}</li>`;
 }
-function routeSvg(route) {
-  const W = 326, H = 180, r = routePoints(route, W, H, 12);
-  if (!r) return "";
-  const line = r.pts.map((p) => p.join(",")).join(" "), [sx, sy] = r.pts[0], [ex, ey] = r.pts.at(-1);
-  return `<figure class="h-route"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The route, about ${r.metres} metres across, north up">
-    <polyline class="h-line" points="${line}"></polyline><circle class="h-route-end" cx="${ex}" cy="${ey}" r="7"></circle><circle class="h-route-start" cx="${sx}" cy="${sy}" r="4"></circle></svg>
-    <figcaption class="h-gauge-note">North up · about ${r.metres} m across · filled dot: start, ring: finish</figcaption></figure>`;
+// The route on a real map (v1.14): satellite or street map tiles under the line, north up.
+function mapStyle() { const k = store.getItem("health-map"); return MAP_STYLES[k] ? k : "satellite"; }
+function routeSvg(route, style = mapStyle()) {
+  const W = 326, H = 220, m = mapView(route, W, H), st = MAP_STYLES[style];
+  if (!m) return "";
+  const line = m.pts.map((p) => p.join(",")).join(" "), [sx, sy] = m.pts[0], [ex, ey] = m.pts.at(-1);
+  const tiles = m.tiles.map((t) => `<image href="${esc(st.url(m.z, t.x, t.y))}" x="${t.left}" y="${t.top}" width="${t.size + 0.5}" height="${t.size + 0.5}" preserveAspectRatio="none"></image>`).join("");
+  const pick = Object.entries(MAP_STYLES).map(([k, v]) => `<button type="button" class="h-map-pick" data-map="${k}" aria-pressed="${k === style}">${esc(v.name)}</button>`).join("");
+  return `<figure class="h-route" data-style="${style}"><div class="h-map-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The route on a ${esc(st.name.toLowerCase())}, about ${m.metres} metres across, north up">
+    <g class="h-map-tiles">${tiles}</g><polyline class="h-route-halo" points="${line}"></polyline><polyline class="h-route-line" points="${line}"></polyline>
+    <circle class="h-route-end" cx="${ex}" cy="${ey}" r="7"></circle><circle class="h-route-start" cx="${sx}" cy="${sy}" r="5"></circle></svg>
+    <div class="h-map-picks" role="group" aria-label="Map style">${pick}</div><small class="h-map-credit">${esc(st.credit)}</small></div>
+    <figcaption class="h-gauge-note">About ${m.metres} m across · filled dot: start, ring: finish</figcaption></figure>`;
+}
+function wireRouteMap(root, route) {
+  root.querySelectorAll(".h-route [data-map]").forEach((b) => b.addEventListener("click", () => {
+    store.setItem("health-map", b.dataset.map);
+    const fig = root.querySelector(".h-route"), tmp = document.createElement("div");
+    tmp.innerHTML = routeSvg(route, b.dataset.map);
+    fig.replaceWith(tmp.firstElementChild);
+    wireRouteMap(root, route);
+    root.querySelector(`.h-route [data-map="${b.dataset.map}"]`)?.focus();
+  }));
 }
 function openWorkout(date, id) {
   const w = (state.workouts?.[date] ?? []).find((x) => String(x.id) === String(id));
@@ -327,6 +343,7 @@ function openWorkout(date, id) {
     ${figHtml}${routeSvg(w.route)}${heart}${temps}${zoneHtml}${ex}
     <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="w-close">Close</button></div>`);
   wireDayCharts(sheet);
+  wireRouteMap(sheet, w.route);
   sheet.querySelector("#w-close").addEventListener("click", closeSheet);
 }
 

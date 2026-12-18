@@ -1,5 +1,5 @@
 // Offline shell. Bump SHELL_VERSION when any shell file changes, or phones keep the old page.
-const SHELL_VERSION = "health-v1.14.1";
+const SHELL_VERSION = "health-v1.15.0";
 const SHELL = ["./", "index.html", "app.js", "lib/view.js", "lib/target.js", "lib/food.js", "lib/trends.js", "lib/rings.js", "lib/watch.js", "lib/workouts-view.js", "lib/cards.js", "design/sunrise.css", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(SHELL_VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL_VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
