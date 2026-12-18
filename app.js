@@ -87,6 +87,7 @@ const METRIC = {
   intensity: ["--ring-move", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
   heart: ["--ring-still", '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'],
   night: ["--ring-move", '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'],
+  meetings: ["--ring-still", '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5M17.5 14a5.5 5.5 0 0 1 3 5"/>'],
   figures: ["--ring-still", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
 };
 function head(key, title, meta = "") {
@@ -139,7 +140,7 @@ function todayView() {
   const totals = t ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span class="h-muted">from your Journal</span></summary><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></details>` : "";
   // Sleep and stress are measured by the watch; his own 0-10 scores and the morning check-in
   // were dropped (Stew, 17 Dec 2026).
-  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${howPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${watchHead(day)}${dayPanel(day)}${heartPanel(day)}${nightPanel(day)}${morning}${totals}</div>`;
+  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${howPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${watchHead(day)}${dayPanel(day)}${heartPanel(day)}${meetingsPanel(day)}${nightPanel(day)}${morning}${totals}</div>`;
 }
 
 // --- the watch on Today ---
@@ -177,8 +178,18 @@ const n0 = (v) => Math.round(v).toLocaleString("en-GB");
 // or "cols" (stress, each reading a thin column shaded by Garmin's band). Lines break at gaps over
 // 20 minutes. Tap or drag for the reading at that time (wireDayCharts).
 const DW = 326, DH = 96, DL = 30, DB = 16;
-function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label }) {
-  const x = (m) => DL + (m / 1440) * (DW - DL), y = (v) => (DH - DB) - ((v - lo) / (hi - lo)) * (DH - DB - 4);
+// Clock labels for a chart's span: every 6 hours for the whole day, else every 15 or 30 minutes.
+function dayTicks(from, to) {
+  if (from === 0 && to === 1440) return [[0, "00:00"], [360, "06:00"], [720, "12:00"], [1080, "18:00"], [1440, "24:00"]];
+  const step = to - from > 150 ? 60 : to - from > 75 ? 30 : 15, out = [];
+  for (let m = Math.ceil(from / step) * step; m <= to; m += step) out.push([m, clockOf(m)]);
+  return out;
+}
+// from/to narrow it to part of the day (a meeting's drill-down, v1.12); shade marks a span (the meeting) and
+// pins marks moments on the line.
+function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, pins = [] }) {
+  const span = to - from;
+  const x = (m) => DL + ((m - from) / span) * (DW - DL), y = (v) => (DH - DB) - ((v - lo) / (hi - lo)) * (DH - DB - 4);
   let marks = "";
   if (kind === "cols") {
     const w = Math.max(1, ((DW - DL) / 1440) * 3);
@@ -193,11 +204,13 @@ function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label }
     }).join("");
   }
   const refLine = ref != null ? `<line class="h-limit" x1="${DL}" x2="${DW}" y1="${y(ref)}" y2="${y(ref)}"></line><text class="h-axis h-axis-lim" x="${DL - 4}" y="${y(ref) + 3}" text-anchor="end">${esc(refLabel ?? ref)}</text>` : "";
-  const xl = [[0, "00:00"], [360, "06:00"], [720, "12:00"], [1080, "18:00"], [1440, "24:00"]].map(([m, t], i, a) => `<text class="h-axis" x="${x(m)}" y="${DH - 3}" text-anchor="${i === 0 ? "start" : i === a.length - 1 ? "end" : "middle"}">${t}</text>`).join("");
+  const xl = dayTicks(from, to).map(([m, t], i, a) => `<text class="h-axis" x="${x(m)}" y="${DH - 3}" text-anchor="${i === 0 ? "start" : i === a.length - 1 ? "end" : "middle"}">${t}</text>`).join("");
   const yl = (ref == null || Math.abs(y(hi) - y(ref)) > 10 ? `<text class="h-axis" x="${DL - 4}" y="${y(hi) + 3}" text-anchor="end">${hi}</text>` : "")
     + (ref == null || Math.abs(y(lo) - y(ref)) > 10 ? `<text class="h-axis" x="${DL - 4}" y="${y(lo) + 3}" text-anchor="end">${lo}</text>` : "");
-  return `<svg class="h-chart h-daychart" id="${id}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="${esc(label)}" data-pts="${esc(JSON.stringify(pts))}" data-unit="${esc(unit)}" data-l="${DL}" data-w="${DW}">
-    <line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
+  const shadeRect = shade ? `<rect class="h-span" x="${x(shade[0]).toFixed(1)}" y="0" width="${(x(shade[1]) - x(shade[0])).toFixed(1)}" height="${DH - DB}"></rect>` : "";
+  const pinMarks = pins.filter((p) => p[1] != null).map(([m, v]) => `<circle class="h-pin" cx="${x(m).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4"></circle>`).join("");
+  return `<svg class="h-chart h-daychart" id="${id}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="${esc(label)}" data-pts="${esc(JSON.stringify(pts))}" data-unit="${esc(unit)}" data-l="${DL}" data-w="${DW}" data-from="${from}" data-to="${to}">
+    ${shadeRect}<line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}${pinMarks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
     <p class="h-readout" data-for="${id}" aria-live="polite"></p>`;
 }
 
@@ -211,6 +224,92 @@ function heartPanel(day) {
     <div class="h-figline"><span><b class="h-big">${ex.low[1]}–${ex.high[1]}</b> bpm</span><span class="h-muted">low ${clockOf(ex.low[0])} · high ${clockOf(ex.high[0])}</span></div>
     ${dayChart({ id: "d-hr", pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", label: `Heart rate through the day, ${ex.low[1]} to ${ex.high[1]} beats a minute${rest != null ? `, resting ${rest}` : ""}` })}
 </section>`;
+}
+
+// --- Meetings and heart rate (v1.12, Stew, 18 Dec 2026) ---
+// Each work meeting with the heart rate through it, to look back on how a difficult moment felt.
+// Tap a meeting for its own chart, tap the moment you remember, and note what happened: it goes
+// into that day's Journal under Health. Heart up is information, never amber: walking raises it too.
+const meet = { byDate: {}, loading: new Set() };
+async function loadMeetings(date) {
+  if (meet.loading.has(date) || meet.byDate[date]) return;
+  meet.loading.add(date);
+  try { meet.byDate[date] = await send("GET", `/meetings?date=${date}`); }
+  catch (x) { meet.byDate[date] = { error: x.message, meetings: [], moments: [] }; }
+  finally { meet.loading.delete(date); }
+  if (currentTab() === "today" && state.days[state.index]?.date === date && sheet.hidden) render();
+}
+const heartScale = (pts, rest) => {
+  const vals = pts.map((p) => p[1]).concat(rest != null ? [rest] : []);
+  return { lo: Math.max(30, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi: Math.ceil((Math.max(...vals) + 5) / 10) * 10 };
+};
+function riseText(m, rest) {
+  if (m.peak == null) return "No readings from the watch";
+  return `Up to ${m.peak[1]} at ${clockOf(m.peak[0])}${m.rise != null ? `, ${m.rise > 0 ? m.rise + " over" : "at"} resting` : ""}`;
+}
+// A small line for the row: the meeting's own readings, on the same scale as its sheet.
+function spark(m, rest) {
+  const pts = m.pts.filter(([t]) => t >= m.from && t <= m.to);
+  if (pts.length < 2) return "";
+  const W = 72, H = 28, { lo, hi } = heartScale(pts, rest), x = (t) => ((t - m.from) / Math.max(1, m.to - m.from)) * W, y = (v) => H - 2 - ((v - lo) / (hi - lo)) * (H - 4);
+  const ref = rest != null ? `<line class="h-limit" x1="0" x2="${W}" y1="${y(rest).toFixed(1)}" y2="${y(rest).toFixed(1)}"></line>` : "";
+  return `<svg class="h-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ref}${runs(pts).map((r) => `<polyline class="h-line" points="${r.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("")}</svg>`;
+}
+function meetingsPanel(day) {
+  if (day.date < plusDays(state.today, -14) || !state.days.length) return "";
+  const got = meet.byDate[day.date];
+  if (!got) { loadMeetings(day.date); return ""; }
+  if (got.error) return "";
+  if (!got.meetings.length) return "";
+  const rest = got.resting;
+  const rows = got.meetings.map((m) => {
+    const n = got.moments.filter((x) => x.event_id === m.id).length;
+    const up = m.up_min ? ` · ${m.up_min} min heart up` : "";
+    return `<li><button class="sr-row h-meet" type="button" data-meeting="${esc(m.id)}">
+      <div class="sr-row-main">${esc(m.title)}<div class="sr-row-sub">${clockOf(m.from)} to ${clockOf(m.to)} · ${esc(riseText(m, rest))}${up}${n ? ` · ${n} note${n > 1 ? "s" : ""}` : ""}</div></div>
+      <span class="sr-row-end">${spark(m, rest)}</span></button></li>`;
+  }).join("");
+  return `<section class="sr-panel" aria-label="Meetings and your heart rate">${head("meetings", "Meetings", rest != null ? `resting ${rest} bpm` : "work calendar")}
+    <ul class="sr-list h-meets">${rows}</ul>${got.has_hr ? "" : `<p class="h-gauge-note">No heart rate from the watch for this day yet.</p>`}</section>`;
+}
+function openMeeting(date, id, picked = null) {
+  const got = meet.byDate[date], m = got?.meetings.find((x) => x.id === id);
+  if (!m) return;
+  const rest = got.resting, moments = got.moments.filter((x) => x.event_id === id);
+  const from = Math.max(0, m.from - 15), to = Math.min(1440, m.to + 15);
+  let chart = `<p class="h-gauge-note">No heart rate from the watch for this meeting.</p>`;
+  if (m.pts.length) {
+    const { lo, hi } = heartScale(m.pts, rest);
+    chart = dayChart({ id: "m-hr", pts: m.pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to, shade: [m.from, m.to],
+      pins: moments.map((x) => [x.minute, x.bpm]), label: `Heart rate from ${clockOf(from)} to ${clockOf(to)}${m.peak ? `, highest ${m.peak[1]} at ${clockOf(m.peak[0])}` : ""}` })
+      + `<p class="h-gauge-note">Shaded: the meeting${rest != null ? ` · dashed: resting, ${rest}` : ""} · dots: your notes</p>`;
+  }
+  const figs = m.avg != null ? `<dl class="h-figs h-figs-watch"><div><dt>Average</dt><dd>${m.avg}<small> bpm</small></dd></div><div><dt>Highest</dt><dd>${m.peak[1]}<small> at ${clockOf(m.peak[0])}</small></dd></div><div><dt>Heart up</dt><dd>${m.up_min}<small> min</small></dd></div></dl>` : "";
+  const list = moments.length ? `<ul class="sr-list">${moments.map((x) => `<li class="sr-row"><div class="sr-row-main">${esc(x.note)}<div class="sr-row-sub">${clockOf(x.minute)}${x.bpm != null ? ` · heart ${x.bpm}` : ""}</div></div></li>`).join("")}</ul>` : "";
+  const startAt = picked ?? m.peak?.[0] ?? m.from;
+  showSheet(`${sheetHead(esc(m.title))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${formatDate(date)}, ${clockOf(m.from)} to ${clockOf(m.to)}</p>
+    ${figs}${chart}${list}
+    <form id="mm"><div class="sr-field"><label for="mm-note">What happened at <b id="mm-time">${clockOf(startAt)}</b>?</label><textarea class="sr-textarea" id="mm-note" rows="3" maxlength="1000" placeholder="What was said, how it felt, what you tried"></textarea>
+      <span class="sr-help">Tap the chart to choose the moment. Goes into that day's Journal, under Health, with the time and heart rate (not the meeting's name).</span></div>
+    <p class="sr-error" id="mm-error" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="mm-close">Close</button><button class="sr-btn sr-btn-primary" type="submit">Save the note</button></div></form>`);
+  const q = (sel) => sheet.querySelector(sel);
+  let minute = startAt;
+  wireDayCharts(sheet, (t) => { minute = t; q("#mm-time").textContent = clockOf(t); });
+  q("#mm-close").addEventListener("click", closeSheet);
+  q("#mm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = q("#mm-error"), note = q("#mm-note").value.trim();
+    if (!note) { err.textContent = "Write a few words about what happened."; err.hidden = false; return; }
+    e.submitter?.setAttribute("aria-busy", "true");
+    try {
+      const { moment } = await send("POST", "/moments", { date, event_id: id, minute, note });
+      got.moments = [...got.moments, moment].sort((a, b) => a.minute - b.minute);
+      toast("Saved to your Journal.");
+      openMeeting(date, id);
+      render();
+    } catch (x) { err.textContent = x.message; err.hidden = false; e.submitter?.removeAttribute("aria-busy"); }
+  });
 }
 
 function dayPanel(day) {
@@ -285,19 +384,22 @@ function nightPanel(day) {
 }
 
 // Tap or drag across a day chart: the nearest reading, said in words.
-function wireDayCharts() {
-  $app.querySelectorAll(".h-daychart").forEach((svg) => {
-    const pts = JSON.parse(svg.dataset.pts || "[]"), out = $app.querySelector(`.h-readout[data-for="${svg.id}"]`), cur = svg.querySelector(".h-cursor");
+// onPick(minute, value) hears each reading chosen (the meeting sheet uses it to pin a moment).
+function wireDayCharts(root = $app, onPick = null) {
+  root.querySelectorAll(".h-daychart").forEach((svg) => {
+    const pts = JSON.parse(svg.dataset.pts || "[]"), out = root.querySelector(`.h-readout[data-for="${svg.id}"]`), cur = svg.querySelector(".h-cursor");
     const L = Number(svg.dataset.l), Wd = Number(svg.dataset.w), unit = svg.dataset.unit;
+    const from = Number(svg.dataset.from ?? 0), span = Number(svg.dataset.to ?? 1440) - from;
     const show = (e) => {
       const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * Wd;
-      const m = ((vx - L) / (Wd - L)) * 1440;
+      const m = from + ((vx - L) / (Wd - L)) * span;
       let best = null;
       for (const p of pts) if (!best || Math.abs(p[0] - m) < Math.abs(best[0] - m)) best = p;
       if (!best || Math.abs(best[0] - m) > 30) return;
-      const cx = L + (best[0] / 1440) * (Wd - L);
-      cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.hidden = false;
+      const cx = L + ((best[0] - from) / span) * (Wd - L);
+      cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.removeAttribute("hidden");
       out.textContent = `${clockOf(best[0])}: ${best[1]}${unit ? " " + unit : ""}${svg.id === "d-stress" ? `, ${stressBand(best[1])}` : ""}`;
+      onPick?.(best[0], best[1]);
     };
     svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "mouse") show(e); });
   });
@@ -1173,6 +1275,7 @@ function render() {
   wireFood();
   wireTrends();
   wireDayCharts();
+  $app.querySelectorAll("[data-meeting]").forEach((b) => b.addEventListener("click", () => openMeeting(state.days[state.index].date, b.dataset.meeting)));
   document.getElementById("newer")?.addEventListener("click", () => { state.index = Math.max(0, state.index - 1); render(); });
   document.getElementById("older")?.addEventListener("click", () => { state.index = Math.min(state.days.length - 1, state.index + 1); render(); });
   $app.querySelectorAll(".h-week a[data-date]").forEach((a) => a.addEventListener("click", (e) => {
