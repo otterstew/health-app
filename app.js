@@ -74,8 +74,28 @@ function weekPanel(day) {
     return d ? `<a href="#today" data-date="${iso}" ${iso === day.date ? 'aria-current="date"' : ""} aria-label="${esc(label)}">${inner}</a>`
       : `<span aria-label="${esc(label)}">${inner}</span>`;
   }).join("");
-  return `<section class="sr-panel"><div class="sr-panel-head"><span>${day.date === state.today ? "This week" : "That week"}</span><span class="h-muted">${closed} ${closed === 1 ? "goal" : "goals"} closed</span></div><nav class="h-week" aria-label="The week">${cells}</nav></section>`;
+  return `<section class="sr-panel">${head("week", day.date === state.today ? "This week" : "That week", `${closed} ${closed === 1 ? "goal" : "goals"} closed`)}<nav class="h-week" aria-label="The week">${cells}</nav></section>`;
 }
+
+// Tightened look (v1.5 of Sunrise roll): one card head everywhere, an icon in a soft tint of its colour.
+const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const METRIC = {
+  week: ["--accent", '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+  steps: ["--ring-move", '<path d="M8.5 3C10 3 11 4.8 11 7.2S10 11.5 8.5 11.5 6 9.6 6 7.2 7 3 8.5 3zM6.5 14h4v1.8a2 2 0 0 1-4 0zM15.5 7c1.5 0 2.5 1.8 2.5 4.2s-1 4.3-2.5 4.3-2.5-1.9-2.5-4.3S14 7 15.5 7zM13.5 18h4v.8a2 2 0 0 1-4 0z"/>'],
+  battery: ["--accent", '<rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 11v2M7 10.5v3M10.5 10.5v3"/>'],
+  stress: ["--warn", '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-4.5"/>'],
+  intensity: ["--ring-move", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
+  heart: ["--ring-still", '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'],
+  night: ["--ring-move", '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'],
+  figures: ["--ring-still", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
+};
+function head(key, title, meta = "") {
+  const [c, d] = METRIC[key];
+  return `<div class="sr-panel-head h-head"><span class="h-title"><i class="h-ic" style="--c:var(${c})">${ic(d)}</i>${title}</span>${meta ? `<span class="h-muted">${meta}</span>` : ""}</div>`;
+}
+const GEAR = ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
+const PREV = ic('<path d="M15 5l-7 7 7 7"/>'), NEXT = ic('<path d="M9 5l7 7-7 7"/>');
+const dayName = (iso) => iso === state.today ? "Today" : iso === addDays(state.today, -1) ? "Yesterday" : new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
 
 function hero(day) {
   const p = day.photos.find((x) => state.photos[x]);
@@ -84,9 +104,10 @@ function hero(day) {
     ? `<button class="sr-place" ${act.source === "words" ? 'data-state="guess"' : ""} aria-label="Place: ${esc(act.place)}">◉ ${esc(act.place)}</button>`
     : act?.source === "words"
       ? `<button class="sr-place" data-state="guess">◉ A swim, from your words</button>` : "";
-  const nav = `<div class="h-nav"><button id="older" aria-label="Day before" ${state.index >= state.days.length - 1 ? "disabled" : ""}>‹</button><button id="newer" aria-label="Next day" ${state.index === 0 ? "disabled" : ""}>›</button></div>`;
+  const btns = `<button class="h-icbtn" id="older" aria-label="Day before" ${state.index >= state.days.length - 1 ? "disabled" : ""}>${PREV}</button><button class="h-icbtn" id="newer" aria-label="Next day" ${state.index === 0 ? "disabled" : ""}>${NEXT}</button><a class="h-icbtn" href="#settings" aria-label="Settings">${GEAR}</a>`;
+  const nav = `<div class="h-nav">${btns}</div>`;
   if (!p && !day.photos.length) {
-    return `<header class="sr-hero sr-hero-empty" style="position:relative">${nav}<div style="text-align:center;padding:var(--s8) var(--s4)"><h1 class="sr-display" style="font-size:var(--t-2xl);margin:var(--s1) 0 var(--s2);color:var(--ink)">${esc(formatDate(day.date))}</h1><p style="margin:0">No photo this morning</p></div></header>`;
+    return `<header class="h-bar"><div><h1 class="h-bar-title">${esc(dayName(day.date))}</h1><p class="h-bar-sub">${esc(formatDate(day.date))}</p></div><div class="h-bar-acts">${btns}</div></header>`;
   }
   const img = p ? `<img src="${esc(state.photos[p])}" alt="Morning photo, ${esc(formatDate(day.date))}">` : "";
   return `<header class="sr-hero">${img}${nav}<div class="sr-hero-text"><h1 class="sr-hero-date h-hero-date">${esc(formatDate(day.date))}</h1>${place}</div></header>`;
@@ -118,10 +139,15 @@ function todayView() {
   const totals = t ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span class="h-muted">from your Journal</span></summary><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></details>` : "";
   // Sleep and stress are measured by the watch; his own 0-10 scores and the morning check-in
   // were dropped (Stew, 17 Dec 2026).
-  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${howPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${dayPanel(day)}${heartPanel(day)}${nightPanel(day)}${morning}${totals}<p><a class="sr-btn sr-btn-quiet" href="#settings">Settings</a></p></div>`;
+  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${howPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${watchHead(day)}${dayPanel(day)}${heartPanel(day)}${nightPanel(day)}${morning}${totals}</div>`;
 }
 
 // --- the watch on Today ---
+function watchHead(day) {
+  if (!state.wellness?.[day.date] && state.steps?.[day.date] == null && !state.detail?.[day.date] && !state.sleeps?.[day.date]) return "";
+  const synced = syncedText(lastSynced(state.wellness));
+  return `<div class="h-howhead"><h2 class="h-sec">From your watch</h2>${synced ? `<span class="h-muted">${esc(synced)}</span>` : ""}</div>`;
+}
 // "How you're doing": four figures against his usual (the 14 days before), arrows and words.
 function howPanel(day) {
   const d = day.date, w = state.wellness ?? {}, s = state.sleeps ?? {};
@@ -140,7 +166,7 @@ function howPanel(day) {
       : `<span class="h-vs">No usual yet</span>`;
     return `<div class="sr-stat h-how"><div class="sr-stat-value">${v == null ? "—" : fmt(v)}</div><div class="sr-stat-label">${label}</div>${cmp}</div>`;
   }).join("");
-  return `<section aria-label="How you're doing"><div class="h-howhead"><h2 class="sr-display">How you're doing</h2><span class="h-muted">vs your last 2 weeks</span></div><div class="h-how4">${cells}</div></section>`;
+  return `<section aria-label="How you're doing"><div class="h-howhead"><h2 class="h-sec">How you're doing</h2><span class="h-muted">vs your last 2 weeks</span></div><div class="h-how4">${cells}</div></section>`;
 }
 
 // A 0 to 100 bar: Body Battery's low to high, or stress with Garmin's bands.
@@ -172,7 +198,7 @@ function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label }
     + (ref == null || Math.abs(y(lo) - y(ref)) > 10 ? `<text class="h-axis" x="${DL - 4}" y="${y(lo) + 3}" text-anchor="end">${lo}</text>` : "");
   return `<svg class="h-chart h-daychart" id="${id}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="${esc(label)}" data-pts="${esc(JSON.stringify(pts))}" data-unit="${esc(unit)}" data-l="${DL}" data-w="${DW}">
     <line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
-    <p class="h-readout" data-for="${id}" aria-live="polite">Tap the chart for a reading</p>`;
+    <p class="h-readout" data-for="${id}" aria-live="polite"></p>`;
 }
 
 // Heart rate through the day (v1.10), with the resting rate as the reference line.
@@ -181,54 +207,52 @@ function heartPanel(day) {
   if (!pts?.length) return "";
   const rest = state.wellness?.[day.date]?.resting_hr, ex = extremes(pts);
   const lo = Math.max(30, Math.floor((Math.min(ex.low[1], rest ?? 999) - 5) / 10) * 10), hi = Math.ceil((ex.high[1] + 5) / 10) * 10;
-  return `<section class="sr-panel" aria-label="Heart rate through the day"><div class="sr-panel-head"><span>Heart rate</span><span class="h-muted">from your watch</span></div>
-    <div class="h-gauge-head"><span>${ex.low[1]} lowest at ${clockOf(ex.low[0])} · ${ex.high[1]} highest at ${clockOf(ex.high[0])}</span></div>
+  return `<section class="sr-panel" aria-label="Heart rate through the day">${head("heart", "Heart rate", rest != null ? `resting ${rest} bpm` : "")}
+    <div class="h-figline"><span><b class="h-big">${ex.low[1]}–${ex.high[1]}</b> bpm</span><span class="h-muted">low ${clockOf(ex.low[0])} · high ${clockOf(ex.high[0])}</span></div>
     ${dayChart({ id: "d-hr", pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", label: `Heart rate through the day, ${ex.low[1]} to ${ex.high[1]} beats a minute${rest != null ? `, resting ${rest}` : ""}` })}
-    ${rest != null ? `<p class="h-gauge-note">Dashed line: resting, ${rest} bpm</p>` : ""}</section>`;
+</section>`;
 }
 
 function dayPanel(day) {
   const w = state.wellness?.[day.date], steps = state.steps?.[day.date], dd = state.detail?.[day.date];
   if (!w && steps == null && !dd) return "";
-  const parts = [];
+  // One card a measure, Garmin-style: icon and name, the figure, then its chart or bar.
+  const cards = [];
   if (steps != null) {
     const goal = w?.steps_goal;
-    parts.push(`<div class="h-gauge-head"><b>Steps</b><span>${goal ? `goal ${n0(goal)} · ` : ""}<b class="h-big">${n0(steps)}</b></span></div>`);
+    cards.push(`<section class="sr-panel" aria-label="Steps">${head("steps", "Steps", goal ? `goal ${n0(goal)}` : "")}<div class="h-figline"><b class="h-big">${n0(steps)}</b>${goal ? `<span class="h-muted">${steps >= goal ? "goal reached" : `${n0(goal - steps)} to go`}</span>` : ""}</div>
+      ${goal ? `<div class="h-track" role="img" aria-label="${steps} of ${goal} steps"><i class="h-fill" style="left:0;width:${pct((steps / goal) * 100)};background:var(--ring-move)"></i></div>` : ""}</section>`);
   }
   const hi = w?.battery_high, lo = w?.battery_low;
   const moved = [w?.battery_charged != null && `+${w.battery_charged} charged`, w?.battery_drained != null && `−${w.battery_drained} drained`].filter(Boolean).join(" · ");
   if (dd?.battery?.length) {
     const ex = extremes(dd.battery);
-    parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Body Battery</b><span>${ex.low[1]} low · ${ex.high[1]} high</span></div>
-      ${dayChart({ id: "d-battery", pts: dd.battery, lo: 0, hi: 100, kind: "area", unit: "", label: `Body Battery through the day, ${ex.low[1]} to ${ex.high[1]}` })}${moved ? `<p class="h-gauge-note">${moved}</p>` : ""}</div>`);
+    cards.push(`<section class="sr-panel" aria-label="Body Battery">${head("battery", "Body Battery", moved)}<div class="h-figline"><span><b class="h-big">${ex.high[1]}</b> high</span><span class="h-muted">${ex.low[1]} low</span></div>
+      ${dayChart({ id: "d-battery", pts: dd.battery, lo: 0, hi: 100, kind: "area", unit: "", label: `Body Battery through the day, ${ex.low[1]} to ${ex.high[1]}` })}</section>`);
   } else if (hi != null || lo != null) {
     const a = lo ?? hi, b = hi ?? lo;
-    parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Body Battery</b><span>${lo ?? "—"} low · ${hi ?? "—"} high</span></div>
+    cards.push(`<section class="sr-panel" aria-label="Body Battery">${head("battery", "Body Battery", moved)}<div class="h-figline"><span><b class="h-big">${hi ?? "—"}</b> high</span><span class="h-muted">${lo ?? "—"} low</span></div>
       <div class="h-track" role="img" aria-label="Body Battery from ${lo ?? "unknown"} to ${hi ?? "unknown"} out of 100"><i class="h-fill h-fill-battery" style="left:${pct(a)};width:${pct(b - a)}"></i></div>
-      <div class="h-scale"><span>0</span><span>100</span></div>${moved ? `<p class="h-gauge-note">${moved}</p>` : ""}</div>`);
+      <div class="h-scale"><span>0</span><span>100</span></div></section>`);
   }
   if (w?.stress != null || dd?.stress?.length) {
     const avg = w?.stress, band = stressBand(avg), max = w?.stress_max;
-    const head = avg != null ? `${avg} average, ${band}${max != null ? ` · ${max} at most` : ""}` : "";
     const body = dd?.stress?.length
-      ? `${dayChart({ id: "d-stress", pts: dd.stress, lo: 0, hi: 100, kind: "cols", ref: 50, refLabel: "50", unit: "", label: `Stress through the day${avg != null ? `, ${avg} on average` : ""}` })}<p class="h-gauge-note">Taller is more stressed. Amber is medium or high (over 50).</p>`
+      ? dayChart({ id: "d-stress", pts: dd.stress, lo: 0, hi: 100, kind: "cols", ref: 50, refLabel: "50", unit: "", label: `Stress through the day${avg != null ? `, ${avg} on average` : ""}. Taller is more stressed; amber is medium or high, over 50.` })
       : `<div class="h-track h-track-bands" role="img" aria-label="Stress averaged ${avg} out of 100, ${band}${max != null ? `, at most ${max}` : ""}">${STRESS_BANDS.map((x) => `<i class="h-band" style="left:${pct(x.from)};width:${pct(x.to - x.from + (x.from ? 1 : 0))}"></i>`).join("")}<i class="h-fill h-fill-stress" data-band="${band}" style="left:0;width:${pct(avg)}"></i>${max != null ? `<i class="h-peak" style="left:${pct(max)}"></i>` : ""}</div>
       <div class="h-scale h-scale-4">${STRESS_BANDS.map((x) => `<span>${x.name}</span>`).join("")}</div>`;
-    parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Stress</b><span>${head}</span></div>${body}</div>`);
+    cards.push(`<section class="sr-panel" aria-label="Stress">${head("stress", "Stress", max != null ? `${max} at most` : "")}<div class="h-figline"><span><b class="h-big">${avg ?? "—"}</b> average</span>${avg != null ? `<span class="h-muted">${band}</span>` : ""}</div>${body}</section>`);
   }
-  // Figures the daily summary carried all along (v1.10).
   const im = weekIntensity(state.wellness, day.date);
-  if (im) parts.push(`<div class="h-gauge"><div class="h-gauge-head"><b>Intensity minutes</b><span>${n0(im.total)} of ${n0(im.goal)} this week</span></div>
-    <div class="h-track" role="img" aria-label="${im.total} of ${im.goal} intensity minutes this week"><i class="h-fill h-fill-battery" style="left:0;width:${pct((im.total / im.goal) * 100)}"></i></div>
-    <p class="h-gauge-note">${w?.intensity_moderate != null || w?.intensity_vigorous != null ? `Today ${w.intensity_moderate ?? 0} moderate, ${w.intensity_vigorous ?? 0} vigorous (vigorous counts double)` : "Moderate plus vigorous, which counts double"}</p></div>`);
+  if (im) cards.push(`<section class="sr-panel" aria-label="Intensity minutes">${head("intensity", "Intensity minutes", `goal ${n0(im.goal)} a week`)}<div class="h-figline"><span><b class="h-big">${n0(im.total)}</b> this week</span>${w?.intensity_moderate != null || w?.intensity_vigorous != null ? `<span class="h-muted">today ${w.intensity_moderate ?? 0} + ${w.intensity_vigorous ?? 0}×2</span>` : ""}</div>
+    <div class="h-track" role="img" aria-label="${im.total} of ${im.goal} intensity minutes this week"><i class="h-fill" style="left:0;width:${pct((im.total / im.goal) * 100)};background:var(--ring-move)"></i></div></section>`);
   const figs = [
-    w?.calories_total != null && ["Calories burned", `${n0(w.calories_total)}<small> kcal</small>${w.calories_active != null ? `<small class="h-sub">${n0(w.calories_active)} active</small>` : ""}`],
-    w?.breathing != null && ["Breathing", `${w.breathing}<small> a minute</small>${w.breathing_low != null && w.breathing_high != null ? `<small class="h-sub">${w.breathing_low} to ${w.breathing_high}</small>` : ""}`],
-    w?.floors != null && ["Floors climbed", `${w.floors}`],
+    w?.calories_total != null && ["Calories", `${n0(w.calories_total)}`, w.calories_active != null ? `${n0(w.calories_active)} active` : "kcal"],
+    w?.breathing != null && ["Breathing", `${w.breathing}`, w.breathing_low != null && w.breathing_high != null ? `${w.breathing_low}–${w.breathing_high} a min` : "a minute"],
+    w?.floors != null && ["Floors", `${w.floors}`, "climbed"],
   ].filter(Boolean);
-  if (figs.length) parts.push(`<dl class="h-figs h-figs-watch">${figs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`);
-  const synced = syncedText(lastSynced(state.wellness));
-  return `<section class="sr-panel" aria-label="The day from your watch"><div class="sr-panel-head"><span>The day</span><span class="h-muted">${esc(synced ?? "from your watch")}</span></div><div class="h-gauges">${parts.join("")}</div></section>`;
+  if (figs.length) cards.push(`<section class="sr-panel h-trio" aria-label="More from the day">${figs.map(([k, v, sub]) => `<div><span class="h-trio-l">${k}</span><b>${v}</b><span class="h-trio-s">${sub}</span></div>`).join("")}</section>`);
+  return cards.join("");
 }
 
 // The night on a 20:00 to 12:00 line. With Garmin's stages (v1.10) it's a hypnogram: awake at the
@@ -254,10 +278,10 @@ function nightPanel(day) {
   }
   const asleep = n?.minutes ?? ((g?.deep ?? 0) + (g?.light ?? 0) + (g?.rem ?? 0) || null);
   const bed = n?.bed ?? (g?.start != null ? clockOf(g.start) : null), up = n?.woke ?? (g?.end != null ? clockOf(g.end) : null);
-  const extra = [g?.score != null && `Sleep score <b>${g.score}</b>`, g?.breathing != null && `breathing ${g.breathing} a minute`].filter(Boolean).join(" · ");
-  return `<section class="sr-panel" aria-label="The night"><div class="sr-panel-head"><span>The night</span><span class="h-muted">from your watch</span></div>
-    <div class="h-gauge-head"><b class="h-big">${asleep != null ? esc(hoursText(asleep)) : "—"}</b><span>asleep${bed && up ? ` · bed ${esc(bed)}, up ${esc(up)}` : ""}</span></div>
-    ${extra ? `<p class="h-gauge-note" style="margin-bottom:var(--s2)">${extra}</p>` : ""}${chart}</section>`;
+  const _extra = [g?.score != null && `Sleep score <b>${g.score}</b>`, g?.breathing != null && `breathing ${g.breathing} a minute`].filter(Boolean).join(" · ");
+  return `<section class="sr-panel" aria-label="The night">${head("night", "The night", g?.score != null ? `sleep score ${g.score}` : "")}
+    <div class="h-figline"><span><b class="h-big">${asleep != null ? esc(hoursText(asleep)) : "—"}</b> asleep</span><span class="h-muted">${bed && up ? `${esc(bed)} – ${esc(up)}` : ""}</span></div>
+    ${g?.breathing != null ? `<p class="h-gauge-note">Breathing ${g.breathing} a minute</p>` : ""}${chart}</section>`;
 }
 
 // Tap or drag across a day chart: the nearest reading, said in words.
