@@ -245,6 +245,7 @@ a.sr-btn{text-decoration:none}
 .h-howhead{margin:var(--s4) var(--s1) var(--s1)}
 .h-head{align-items:center;margin-bottom:var(--s2);font-weight:600;font-size:var(--t-md)}
 .h-title{display:flex;align-items:center;gap:var(--s2)}
+.h-head{gap:var(--s1)} .h-title,.h-headend{white-space:nowrap}
 .h-ic{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .h-head .h-muted{font-size:var(--t-sm)}
 .h-figline{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);color:var(--ink-2);font-size:var(--t-sm)}
@@ -278,7 +279,7 @@ a.sr-btn{text-decoration:none}
 .h-open{width:36px;height:36px;margin:-8px -10px -8px 0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--ink-3);cursor:pointer;flex:none}
 .h-open svg{width:18px;height:18px}
 .sr-panel-head .h-open{margin-left:auto}
-.sr-panel-head{gap:var(--s2)}
+.sr-panel-head:not(.h-head){gap:var(--s2)}
 button.h-how{display:grid;align-content:start;width:100%;font:inherit;color:inherit;text-align:inherit;border:0;cursor:pointer}
 .h-trio-b{display:grid;gap:2px;font:inherit;color:inherit;text-align:inherit;background:none;border:0;padding:0;cursor:pointer}
 .sr-sheet.h-big{font-size:var(--t-md);font-weight:400;max-height:96vh;min-height:70vh}
@@ -289,6 +290,47 @@ button.h-how{display:grid;align-content:start;width:100%;font:inherit;color:inhe
 .h-cardhist h3{margin:0;font-size:var(--t-md)}
 .h-cardfigs{margin:var(--s3) 0 0} .h-cardfigs dd{font-size:var(--t-lg)}
 .h-big .h-table[open] table{margin-top:var(--s2)}
+.h-today .h-grp:empty{display:none}
+p.h-sum{display:block;text-align:left}
+.h-side,.h-main{display:grid;gap:var(--s3);align-content:start}
+.h-rings{position:relative} .h-rings>.h-open{position:absolute;top:var(--s4);right:var(--s4)}
+.h-ringdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:var(--s1)}
+.h-did{margin:var(--s3) calc(-1 * var(--s4)) var(--s3)} .h-cardhist+.h-sec{margin-top:var(--s2)}
+/* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
+@media (min-width:1200px){
+  .h-page{max-width:none;margin:0 0 0 200px;padding:0 max(var(--s8),calc((100vw - 1380px)/2)) var(--s10)}
+  .sr-tabs{right:auto;top:0;width:200px;box-sizing:border-box;flex-direction:column;justify-content:flex-start;gap:var(--s1);padding:var(--s8) var(--s3) var(--s4);border-right:1px solid var(--line)}
+  .sr-tab{flex-direction:row;gap:var(--s3);padding:0 var(--s3);border-radius:var(--r-sm);font-size:var(--t-md)}
+  .sr-tab:hover{background:var(--surface-2)} .sr-tab[aria-current="page"]{background:var(--accent-soft)}
+  .sr-fab{right:auto;left:var(--s3);bottom:var(--s5);width:calc(200px - 2 * var(--s3));height:var(--tap);border-radius:var(--r-sm);display:flex;justify-content:center;gap:var(--s2);font:600 var(--t-md) var(--font-ui)} .sr-fab::after{content:"Log something"} .sr-fab svg{width:20px;height:20px}
+  .h-bar,.sr-appbar{padding:var(--s8) 0 var(--s4)} .h-body{padding:0;gap:var(--s4)}
+  .sr-hero{min-height:260px;margin-top:var(--s5);margin-bottom:var(--s4);border-radius:var(--r-lg)}
+  .h-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start} .h-side,.h-main{gap:var(--s4)}
+  .h-set{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start} .h-set>.sr-panel:first-child{grid-row:span 2} .h-set>.h-actions,.h-set>.sr-error{grid-column:1/-1}
+  .sr-appbar h1{font:700 var(--t-2xl)/1.1 var(--font-ui);letter-spacing:-.01em}
+  .h-today{grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--s6) var(--s4);align-items:stretch}
+  .h-today>*{grid-column:1/-1}
+  .h-grp{gap:var(--s4);align-content:start} .h-grp .h-howhead{margin:var(--s2) 0 0;grid-column:1/-1}
+  [data-group="day"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-group="day"]>*{align-content:center} .h-acts{display:grid}
+  .h-today>[data-group="overnight"],.h-today>[data-group="sleep"]{grid-column:span 6}
+  .h-today>[data-group="move"]{grid-column:span 7} .h-today>[data-group="blend"]{grid-column:span 5;grid-template-rows:auto 1fr;align-content:stretch}
+  .h-synced{order:9} [data-group="day"]:not(:has(.h-acts)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .h-how .h-two-weeks{align-self:end;width:100%;height:auto;margin-top:var(--s3)} .h-how{grid-template-rows:auto auto auto 1fr}
+  .h-hero-date{font-size:var(--t-lg)}
+  .h-today>[data-group="overnight"],.h-today>[data-group="sleep"]{grid-template-rows:auto 1fr;align-content:stretch}
+  [data-group="heart"]{grid-template-columns:7fr 5fr} [data-group="heart"]>[aria-label^="Meetings"]{grid-column:1/-1}
+  [data-group="move"]{grid-template-columns:repeat(2,minmax(0,1fr))} [data-group="move"]>.h-trio{grid-column:1/-1}
+  .h-grp>.sr-panel{display:flex;flex-direction:column} .h-grp>.sr-panel>.h-made{margin-top:auto;padding-top:var(--s3)}
+  .h-grp>.h-trio{display:grid;align-content:center} .h-grp>details.sr-panel{display:block}
+  .h-meets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s8)} .h-meets li+li{border-top:0} .h-meets li:nth-child(n+3){border-top:1px solid var(--line)}
+  .h-trends{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* A smaller laptop window: movement and the blend each take the full width, so their heads don't squeeze. */
+@media (min-width:1200px) and (max-width:1379px){
+  .h-today>[data-group="move"],.h-today>[data-group="blend"]{grid-column:1/-1}
+  [data-group="move"]{grid-template-columns:repeat(3,minmax(0,1fr))} [data-group="move"]>.h-trio{grid-column:auto}
+}
 [hidden]{display:none!important}
 </style>
 </head>

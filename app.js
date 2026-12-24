@@ -3,7 +3,7 @@ import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
 import { priorAverage, stressMinutes, watchSteps, restingOvernight, nightAxis, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES } from "./lib/watch.js";
-import { CARD_RANGES, cardFrom, facts, dayStats, stageShares, weekByDay } from "./lib/cards.js";
+import { CARD_RANGES, cardFrom, facts, dayStats, hourly, stageShares, weekByDay } from "./lib/cards.js";
 import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName } from "./lib/food.js";
@@ -45,9 +45,9 @@ async function load() {
   render();
 }
 
-// Each day's calories eaten, for the Eat ring (five weeks back is plenty for the week view).
+// Each day's calories eaten, for the Eat ring and its opened card (whose longest range is 3 months).
 async function loadFoodDays() {
-  const from = plusDays(state.today, -35);
+  const from = plusDays(state.today, -91);
   try {
     const { days } = await send("GET", `/food/days?from=${from}`);
     state.foodDays = Object.fromEntries(days.map((d) => [d.date, d.kcal ?? 0])); state.foodDaysFrom = from;
@@ -59,7 +59,7 @@ const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?
 
 function ringsPanel(day) {
   const r = ringsOn(day, day.date);
-  return `<section class="sr-panel"><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
+  return `<section class="sr-panel h-card h-rings" data-card="rings" aria-label="Eat, move and still"><button type="button" class="h-open" data-card="rings" aria-label="Open eat, move and still">${NEXT}</button><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
     `<a href="#${x.key === "eat" ? "food" : "moves"}" class="h-ringkey"><i style="background:var(--ring-${x.key})"></i><b>${x.label}</b><span ${x.over ? 'data-state="over"' : ""}>${esc(ringText(x))}</span></a>`).join("")}</div></div></section>`;
 }
 
@@ -76,7 +76,7 @@ function weekPanel(day) {
     return d ? `<a href="#today" data-date="${iso}" ${iso === day.date ? 'aria-current="date"' : ""} aria-label="${esc(label)}">${inner}</a>`
       : `<span aria-label="${esc(label)}">${inner}</span>`;
   }).join("");
-  return `<section class="sr-panel">${head("week", day.date === state.today ? "This week" : "That week", `${closed} ${closed === 1 ? "goal" : "goals"} closed`)}<nav class="h-week" aria-label="The week">${cells}</nav></section>`;
+  return `<section class="sr-panel h-card" data-card="rings">${head("week", day.date === state.today ? "This week" : "That week", `${closed} ${closed === 1 ? "goal" : "goals"} closed`, "rings")}<nav class="h-week" aria-label="The week">${cells}</nav></section>`;
 }
 
 // Tightened look (v1.5 of Sunrise roll): one card head everywhere, an icon in a soft tint of its colour.
@@ -149,7 +149,7 @@ function todayView() {
   const totals = t ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span class="h-muted">from your Journal</span></summary><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></details>` : "";
   // Sleep and stress are measured by the watch; his own 0-10 scores and the morning check-in
   // were dropped (Stew, 17 Dec 2026).
-  return `${hero(day)}<div class="h-body">${offline}${felt}${ringsPanel(day)}${weekPanel(day)}${more ? `<ul class="sr-list">${more}</ul>` : ""}${watchGroups(day)}${morning}${totals}</div>`;
+  return `${hero(day)}<div class="h-body h-today">${offline}${felt}<section class="h-grp" data-group="day" aria-label="The day">${ringsPanel(day)}${weekPanel(day)}${more ? `<ul class="sr-list h-acts">${more}</ul>` : ""}</section>${watchGroups(day)}<div class="h-grp" data-group="more">${morning}${totals}</div></div>`;
 }
 
 // --- the watch on Today (v1.18, Stew, 24 Dec 2026) ---
@@ -185,13 +185,20 @@ function watchGroups(day) {
 /** Resting heart rate only counts for a night the watch was worn; without one Garmin takes it from the waking day. */
 const restingOn = (d) => restingOvernight(state.wellness?.[d], state.sleeps?.[d]);
 const breathingOn = (d) => state.detail?.[d]?.sleep?.breathing ?? null;
+// The last two weeks as a small line under a tile, his average dashed (the Mac only: a phone tile has no room).
+function twoWeeks(on, date, avg) {
+  const pts = Array.from({ length: 14 }, (_, i) => [i, on(addDays(date, i - 13))]).filter((p) => p[1] != null);
+  if (pts.length < 3) return "";
+  const W = 140, H = 64, vals = pts.map((p) => p[1]).concat(avg ?? []), lo = Math.min(...vals), hi = Math.max(...vals), x = (i) => 4 + (i / 13) * (W - 8), y = (v) => H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 12);
+  return `<svg class="h-two-weeks" viewBox="0 0 ${W} ${H}" aria-hidden="true">${avg != null ? `<line class="h-limit" x1="0" x2="${W}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"></line>` : ""}${runs(pts, 1).map((g) => `<polyline class="h-line" points="${g.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("")}<circle class="h-dot" cx="${x(pts.at(-1)[0]).toFixed(1)}" cy="${y(pts.at(-1)[1]).toFixed(1)}" r="4"></circle></svg>`;
+}
 function overnight(day) {
   const d = day.date, hrv = (x) => state.wellness?.[x]?.hrv;
   const tiles = [["HRV", "ms", hrv, "hrv"], ["Resting heart rate", "bpm", restingOn, "resting"], ["Breathing, estimate", "a min", breathingOn, "breathing"]]
-    .map(([label, unit, on, card]) => ({ label, unit, card, v: on(d), avg: priorAverage(on, d) }));
+    .map(([label, unit, on, card]) => ({ on, label, unit, card, v: on(d), avg: priorAverage(on, d) }));
   if (tiles.every((t) => t.v == null)) return { html: "", meta: "" };
   const nights = Math.max(0, ...tiles.map((t) => t.avg?.days ?? 0));
-  const html = `<div class="h-how4 h-how3">${tiles.map((t) => `<button type="button" class="sr-stat h-how" data-card="${t.card}" aria-label="Open ${t.label}"><div class="sr-stat-value">${t.v == null ? "—" : `${t.v}<small> ${t.unit}</small>`}</div><div class="sr-stat-label">${t.label}</div><span class="h-vs">${t.avg ? `average ${Math.round(t.avg.average)}` : "no average yet"}</span></button>`).join("")}</div>${MADE.overnight}`;
+  const html = `<div class="h-how4 h-how3">${tiles.map((t) => `<button type="button" class="sr-stat h-how" data-card="${t.card}" aria-label="Open ${t.label}"><div class="sr-stat-value">${t.v == null ? "—" : `${t.v}<small> ${t.unit}</small>`}</div><div class="sr-stat-label">${t.label}</div><span class="h-vs">${t.avg ? `average ${Math.round(t.avg.average)}` : "no average yet"}</span>${mac.matches ? twoWeeks(t.on, d, t.avg?.average) : ""}</button>`).join("")}</div>${MADE.overnight}`;
   return { html, meta: nights ? `average of ${nights} nights` : "" };
 }
 
@@ -221,7 +228,7 @@ function movePanels(day) {
   const w = state.wellness?.[day.date], st = stepsOn(day.date), cards = [];
   if (st) cards.push(`<section class="sr-panel h-card" data-card="steps" aria-label="Steps">${head("steps", "Steps", w?.steps_goal ? `Garmin's goal ${n0(w.steps_goal)}` : "", "steps")}${stepsBody(st, w?.steps_goal)}${stepsMade(st)}</section>`);
   const im = w ? weekIntensity(state.wellness, day.date) : null;
-  if (im) cards.push(`<section class="sr-panel h-card" data-card="intensity" aria-label="Intensity minutes">${head("intensity", "Intensity minutes", `goal ${n0(im.goal)} a week`, "intensity")}<div class="h-figline"><span><b class="h-big">${n0(im.total)}</b> this week</span><span class="h-muted">vigorous counts double</span></div>
+  if (im) cards.push(`<section class="sr-panel h-card" data-card="intensity" aria-label="Intensity minutes">${head("intensity", "Intensity minutes", `goal ${n0(im.goal)}`, "intensity")}<div class="h-figline"><span><b class="h-big">${n0(im.total)}</b> this week</span><span class="h-muted">vigorous counts double</span></div>
     <div class="h-track" role="img" aria-label="${im.total} of ${im.goal} intensity minutes this week"><i class="h-fill h-fill-move" style="left:0;width:${pct((im.total / im.goal) * 100)}"></i></div>${MADE.intensity}</section>`);
   const figs = [
     w?.calories_total != null && ["Calories, estimate", n0(w.calories_total), w.calories_resting != null ? `${n0(w.calories_resting)} of them resting` : "kcal", "calories"],
@@ -236,7 +243,7 @@ function batteryPanel(day) {
   if (!pts?.length && w?.battery_high == null && w?.battery_low == null) return "";
   const ex = extremes(pts), hi = ex?.high[1] ?? w.battery_high, lo = ex?.low[1] ?? w.battery_low;
   return `<section class="sr-panel h-card" data-card="battery" aria-label="Garmin Body Battery score">${head("battery", "Garmin Body Battery score", "", "battery")}<div class="h-figline"><span><b class="h-big">${hi ?? "—"}</b> high</span><span class="h-muted">${lo ?? "—"} low</span></div>
-    ${ex ? dayChart({ id: "d-battery", pts, lo: 0, hi: 100, kind: "area", unit: "", label: `Garmin Body Battery score through the day, ${lo} to ${hi}` }) : batteryBar(w)}${MADE.battery}</section>`;
+    ${ex ? dayChart({ id: "d-battery", wide: small.matches ? 900 : 500, pts, lo: 0, hi: 100, kind: "area", unit: "", label: `Garmin Body Battery score through the day, ${lo} to ${hi}` }) : batteryBar(w)}${MADE.battery}</section>`;
 }
 function batteryBar(w) {
   const a = w.battery_low ?? w.battery_high, b = w.battery_high ?? w.battery_low;
@@ -246,7 +253,11 @@ function batteryBar(w) {
 // A day of readings on a 00:00 to 24:00 line (v1.10). kind "line" (heart rate) or "area" (Body Battery).
 // Lines break at gaps over
 // 20 minutes. Tap or drag for the reading at that time (wireDayCharts).
-const DW = 326, DH0 = 96, DL = 30, DB = 16;
+const DH0 = 96, DL = 30, DB = 16;
+// The Mac layout (v1.19): a card there is wider than a phone, so its chart is drawn wider, not blown up.
+const mac = window.matchMedia("(min-width:1200px)");
+const small = window.matchMedia("(max-width:1379px)"); // a smaller laptop window, where Body Battery has the full width
+[mac, small].forEach((q) => q.addEventListener("change", () => { if (sheet.hidden) render(); }));
 // Clock labels for a chart's span: every 6 hours for the whole day, else every 15 or 30 minutes.
 function dayTicks(from, to) {
   if (from === 0 && to === 1440) return [[0, "00:00"], [360, "06:00"], [720, "12:00"], [1080, "18:00"], [1440, "24:00"]];
@@ -256,8 +267,9 @@ function dayTicks(from, to) {
 }
 // from/to narrow it to part of the day (a meeting's drill-down, v1.12); shade marks a span (the meeting) and
 // pins marks moments on the line.
-function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, pins = [], tall = false }) {
-  const span = to - from, DH = tall ? 160 : DH0; // tall: in an opened card
+function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, pins = [], tall = false, wide = tall ? 540 : 390, high = tall ? 220 : 176 }) {
+  const onMac = mac.matches, DW = onMac ? wide : 326;
+  const span = to - from, DH = onMac ? high : tall ? 160 : DH0; // tall: in an opened card
   const x = (m) => DL + ((m - from) / span) * (DW - DL), y = (v) => (DH - DB) - ((v - lo) / (hi - lo)) * (DH - DB - 4);
   const marks = runs(pts).map((r) => {
     const line = r.map(([m, v]) => `${x(m).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
@@ -285,7 +297,7 @@ function heartPanel(day) {
   const lo = Math.max(30, Math.floor((Math.min(ex.low[1], rest ?? 999) - 5) / 10) * 10), hi = Math.ceil((ex.high[1] + 5) / 10) * 10;
   return `<section class="sr-panel h-card" data-card="heart" aria-label="Heart rate through the day">${head("heart", "Heart rate", rest != null ? `resting ${rest} bpm` : "", "heart")}
     <div class="h-figline"><span><b class="h-big">${ex.low[1]}–${ex.high[1]}</b> bpm</span><span class="h-muted">low ${clockOf(ex.low[0])} · high ${clockOf(ex.high[0])}</span></div>
-    ${dayChart({ id: "d-hr", pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", label: `Heart rate through the day, ${ex.low[1]} to ${ex.high[1]} beats a minute${rest != null ? `, resting ${rest}` : ""}` })}
+    ${dayChart({ id: "d-hr", wide: 640, high: 220, pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", label: `Heart rate through the day, ${ex.low[1]} to ${ex.high[1]} beats a minute${rest != null ? `, resting ${rest}` : ""}` })}
 </section>`;
 }
 
@@ -518,10 +530,32 @@ const wSeries = (key, from, to) => daily(Object.entries(state.wellness ?? {}).ma
 const restingSeries = (from, to) => daily(Object.keys(state.wellness ?? {}).sort().map((d) => ({ date: d, resting: restingOn(d) })), "resting", from, to);
 const histLabels = (s) => edgeLabels(s, (p) => shortDay(p.date));
 const latestGoal = (key, to) => Object.entries(state.wellness ?? {}).filter(([d, x]) => d <= to && x?.[key] != null).sort().at(-1)?.[1][key] ?? null;
+/** A day's readings an hour at a time, for the opened heart rate and Body Battery cards. */
+const hourTable = (pts, unit) => table(["Hour", "Lowest", "Average", "Highest"], hourly(pts).map((h) => [clockOf(h.hour * 60), ...[h.low, h.average, h.high].map((v) => `${v}${unit}`)]), "Hour by hour");
 const historyTable = (head, series, fmt) => table(head, series.filter((p) => p.value != null).reverse().map((p) => [shortDay(p.date), fmt(p.value)]));
 const noneYet = (what) => `<p class="sr-help">No ${what} in this range yet.</p>`;
 
+// What is behind the rings: the day's own activities and meals, then each ring's days against its goal.
+const ringSeries = (from, to) => {
+  const byDate = new Map(state.days.map((d) => [d.date, d]));
+  const rows = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])); rows.push({ date: d, eat: state.foodDays?.[d] ?? null, move: day ? r.move : null, still: day ? r.still : null }); }
+  return rows;
+};
 const CARDS = {
+  rings(date, from) {
+    const d = state.days.find((x) => x.date === date), r = ringsOn(d, date);
+    const did = [...(d?.activities ?? []).map((a) => [KIND_NAMES[a.kind] ?? cap(a.kind), a.place || a.what || "", a.minutes]), ...(d?.meditation ? [["Meditation", d.meditation.teacher || "", d.meditation.minutes]] : [])];
+    const day = `${figsDl(r.map((x) => [`<i class="h-ringdot" style="background:var(--ring-${x.key})"></i>${x.label}`, x.value == null ? "—" : n0(x.value), `${x.goal != null ? `of ${n0(x.goal)} ` : ""}${x.unit}`]))}
+      ${did.length ? `<ul class="sr-list h-did">${did.map(([k, sub, m]) => activityRow(k, sub, m)).join("")}</ul>` : `<p class="h-gauge-note">Nothing in your Journal for moving or sitting still.</p>`}
+      <button type="button" class="sr-btn sr-btn-secondary" data-foodday="${date}">See the food</button>`;
+    const rows = ringSeries(from, date);
+    const one = (x) => { const s = daily(rows, x.key, from, date), f = facts(s, x.goal), over = x.key === "eat" && x.goal ? s.filter((p) => p.value > x.goal).length : 0;
+      return `<h3 class="h-sec">${{ eat: "Eaten, a day", move: "Moving, a day", still: "Meditation, a day" }[x.key]}</h3>` + (f ? chart({ id: `k-ring-${x.key}`, limit: x.goal, unit: x.unit, points: s.map((p) => ({ value: p.value, over: x.key === "eat" && x.goal && p.value > x.goal, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${n0(p.value)} ${x.unit}`}` })), labels: histLabels(s) })
+        + figsDl([["Average", n0(f.average), x.unit], x.goal && (x.key === "eat" ? ["Over the target", over, `of ${f.days} days`] : ["Goal closed", f.reached, `of ${f.days} days`])]) : `<p class="sr-help">Nothing logged in this range yet.</p>`); };
+    const hist = r.map(one).join("") + table(["Day", "Eaten", "Moving", "Still"], rows.filter((x) => x.eat != null || x.move != null || x.still != null).reverse().map((x) => [shortDay(x.date), x.eat == null ? null : `${n0(x.eat)} kcal`, x.move == null ? null : `${x.move} min`, x.still == null ? null : `${x.still} min`]));
+    return { title: "Eat, move and still", day, histTitle: "Day by day", hist };
+  },
   steps(date, from) {
     const st = stepsOn(date), goal = state.wellness?.[date]?.steps_goal ?? latestGoal("steps_goal", date);
     const day = st ? stepsBody(st, goal) + stepsMade(st) : "";
@@ -542,7 +576,7 @@ const CARDS = {
       day = batteryBar(w)
         + figsDl([["Highest", w.battery_high ?? "—"], ["Lowest", w.battery_low ?? "—"], w.battery_charged != null && ["Charged", `+${w.battery_charged}`], w.battery_drained != null && ["Drained", `−${w.battery_drained}`]]);
     }
-    if (day) day += MADE.battery;
+    if (day) day += (pts?.length ? hourTable(pts, "") : "") + MADE.battery;
     const hi = wSeries("battery_high", from, date), lo = wSeries("battery_low", from, date), f = facts(hi);
     const hist = f ? chart({ id: "k-battery-h", kind: "range", max: 100, grid: [50], points: hi.map((p, i) => ({ hi: p.value, lo: lo[i].value, tip: `${shortDay(p.date)}: ${p.value == null || lo[i].value == null ? "no reading" : `${lo[i].value} to ${p.value}`}` })), labels: histLabels(hi) })
       + figsDl([["Highs average", Math.round(f.average)], ["Highest high", f.best.value, shortDay(f.best.date)], ["Lowest high", f.least.value, shortDay(f.least.date)]])
@@ -577,7 +611,7 @@ const CARDS = {
     if (st) {
       const { lo, hi } = heartScale(pts, rest);
       day = dayChart({ id: "k-hr", pts, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", tall: true, label: `Heart rate through the day, ${st.low[1]} to ${st.high[1]} beats a minute` })
-        + figsDl([["Average", st.average, "bpm"], ["Lowest", st.low[1], `at ${clockOf(st.low[0])}`], ["Highest", st.high[1], `at ${clockOf(st.high[0])}`], rest != null && ["Resting", rest, "bpm"]]);
+        + figsDl([["Average", st.average, "bpm"], ["Lowest", st.low[1], `at ${clockOf(st.low[0])}`], ["Highest", st.high[1], `at ${clockOf(st.high[0])}`], rest != null && ["Resting", rest, "bpm"]]) + hourTable(pts, " bpm");
     } else if (rest != null) day = figsDl([["Resting", rest, "bpm"]]) + `<p class="sr-help">No readings through this day from the watch.</p>`;
     const s = restingSeries(from, date), f = facts(s);
     const hist = f ? lineHist("k-rest-h", s, " bpm", 5, f) + figsDl([["Average", Math.round(f.average), "bpm"], ["Lowest", f.least.value, shortDay(f.least.date)], ["Highest", f.best.value, shortDay(f.best.date)]])
@@ -654,6 +688,7 @@ function openCard(key, date) {
   sheet.classList.add("h-big");
   wireDayCharts(sheet);
   wireBarCharts(sheet);
+  sheet.querySelector("[data-foodday]")?.addEventListener("click", (e) => { closeSheet(); location.hash = "#food"; loadFood(e.currentTarget.dataset.foodday); });
   sheet.querySelectorAll("[data-cday]").forEach((b) => b.addEventListener("click", () => openCard(key, b.dataset.cday)));
   sheet.querySelectorAll("[data-crange]").forEach((b) => b.addEventListener("click", () => {
     cardRange.id = b.dataset.crange; store.setItem("health.cardRange", cardRange.id);
@@ -700,7 +735,8 @@ function wireCards(root = $app) {
   root.querySelectorAll("button[data-card]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); open(b.dataset.card); }));
   root.querySelectorAll("button[data-enlarge]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); enlarge(b.closest("section")); }));
   root.querySelectorAll("section.h-card").forEach((sec) => sec.addEventListener("click", (e) => {
-    if (e.target.closest("button, a, .h-chart, details, input, textarea, select")) return;
+    // On the Mac a chart reads out as the pointer moves over it, so a click opens its card; on a phone a tap reads it.
+    if (e.target.closest(`button, a, details, input, textarea, select${mac.matches ? "" : ", .h-chart:not([aria-hidden])"}`)) return;
     if (sec.dataset.card) open(sec.dataset.card); else enlarge(sec);
   }));
 }
@@ -758,7 +794,7 @@ function movesView() {
   const list = rows.length
     ? `<ul class="sr-list">${rows.map((r) => `<li class="sr-row"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${esc(shortDate(r.d.date))}${r.sub ? " · " + esc(r.sub) : ""}</div></div><span class="sr-row-end">${r.mins ?? "—"}${r.mins ? " min" : ""}</span></li>`).join("")}</ul>`
     : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, class, meditation or a day of physical work.</div>`;
-  return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body">${timer}${list}</div>`;
+  return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body h-split"><div class="h-side">${timer}</div>${list}</div>`;
 }
 
 // --- Food: the day's food against the target, scanning, searching, recipes ---
@@ -830,7 +866,7 @@ function foodView() {
       ${items.length ? `<ul class="sr-list">${items.map(row).join("")}</ul>` : ""}<button type="button" class="h-meal-add" data-addmeal="${m.id}">+ Add to ${m.label.toLowerCase()}</button></section>`; }).join("");
   const notice = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
     : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>` : "";
-  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body">${top}${search}${notice}${meals}</div>`;
+  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body h-split"><div class="h-side">${top}${search}${notice}</div><div class="h-main">${meals}</div></div>`;
 }
 
 function recipesView() {
@@ -838,7 +874,7 @@ function recipesView() {
   const list = food.recipes.length
     ? `<ul class="sr-list">${food.recipes.map((r) => `<li class="sr-row"><button class="h-rowbtn" data-recipe="${r.id}"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${r.per_serving?.kcal != null ? `${kcalText(r.per_serving.kcal)} kcal · fat ${g(r.per_serving.fat)} a serving` : "No figures on the page"}${r.source_name ? " · " + esc(r.source_name) : ""}</div></div></button>${r.url ? `<a class="h-x" href="${esc(r.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(r.name)}">↗</a>` : ""}</li>`).join("")}</ul>`
     : `<div class="sr-panel sr-empty"><div class="sr-display">No recipes yet</div>Paste a link to a recipe, from RecipeTin Eats or any recipe site, and Health reads its servings and figures.</div>`;
-  return `<header class="sr-appbar"><h1>Recipes</h1><a class="sr-btn sr-btn-quiet" href="#food">Food</a></header><div class="h-body">
+  return `<header class="sr-appbar"><h1>Recipes</h1><a class="sr-btn sr-btn-quiet" href="#food">Food</a></header><div class="h-body h-split">
     <form class="sr-panel" id="r-add"><div class="sr-field"><label for="r-url">Add from a link</label><input class="sr-input" id="r-url" type="url" inputmode="url" placeholder="https://www.recipetineats.com/…" required></div>
     <p class="sr-error" id="r-error" hidden></p><div class="h-actions"><button class="sr-btn sr-btn-primary" type="submit">Add recipe</button></div></form>${list}</div>`;
 }
@@ -1420,7 +1456,8 @@ async function loadTrendFood(from) {
 }
 
 // One bar chart, one series, one axis. Bars over a limit are amber and the count is said in words.
-const W = 326, H = 120, PAD_L = 34, PAD_B = 18;
+const chartSize = () => (mac.matches ? { W: 540, H: 170 } : { W: 326, H: 120 });
+const PAD_L = 34, PAD_B = 18;
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 function barPath(x, y, w, h) {
   const r = Math.min(4, w / 2, h);
@@ -1430,6 +1467,7 @@ function barPath(x, y, w, h) {
 // kind "bar" (from the floor), "dot", "range" (p.lo to p.hi) or "line" (broken at gaps).
 // min lifts the floor off 0 (resting heart lives between 50 and 70); grid draws faint lines.
 function chart({ id, points, max, min = 0, limit, unit, kind = "bar", labels, grid = [], limitLabel }) {
+  const { W, H } = chartSize();
   const vals = points.flatMap((p) => [p.value, p.hi]).filter((v) => v != null);
   const top = Math.max(max ?? 0, limit ?? 0, ...vals) || 1;
   const yOf = (v) => (H - PAD_B) - (((v - min) / ((top - min) || 1)) * (H - PAD_B - 6));
@@ -1467,8 +1505,8 @@ function chart({ id, points, max, min = 0, limit, unit, kind = "bar", labels, gr
     <p class="h-readout" data-for="${id}" aria-live="polite">&nbsp;</p>`;
 }
 const edgeLabels = (pts, fmt) => pts.length ? [[0, fmt(pts[0])], [Math.floor((pts.length - 1) / 2), fmt(pts[Math.floor((pts.length - 1) / 2)])], [pts.length - 1, fmt(pts[pts.length - 1])]] : [];
-function table(head, rows) {
-  return `<details class="h-table"><summary>Show as a table</summary><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
+function table(head, rows, name = "Show as a table") {
+  return `<details class="h-table"><summary>${name}</summary><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 }
 
 function trendsView() {
@@ -1517,7 +1555,7 @@ function trendsView() {
   const hrvPanel = linePanel(wDaily("hrv"), "HRV, overnight", " ms", "c-hrv", 10);
   const t = calorieTarget(state.profile, state.today), limits = dayLimits(t?.target, state.profile?.weight_kg);
   const foodChart = (key, label, limit, unit, id) => {
-    if (!trends.food) return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span></div>${trends.error ? `<p class="sr-error">${esc(trends.error)}</p>` : `<div class="sr-skel" style="height:${H}px;border-radius:var(--r-sm)"></div>`}</section>`;
+    if (!trends.food) return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span></div>${trends.error ? `<p class="sr-error">${esc(trends.error)}</p>` : `<div class="sr-skel" style="height:${chartSize().H}px;border-radius:var(--r-sm)"></div>`}</section>`;
     const s = daily(trends.food, key, from, to), sum = summary(s), over = daysOver(s, limit);
     return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}, a day</span><span class="h-muted">${sum.days ? `average ${Math.round(sum.average).toLocaleString("en-GB")} ${unit}` : "nothing logged yet"}</span></div>
       ${over ? `<p class="h-sum" data-state="over">${over} day${over === 1 ? "" : "s"} over ${limit.toLocaleString("en-GB")} ${unit}</p>` : ""}
@@ -1532,7 +1570,7 @@ function trendsView() {
   const nightsPanel = nSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Hours asleep, estimate</span><span class="h-muted">average ${hoursText(Math.round(nSum.average))}</span></div>
     ${chart({ id: "c-nights", points: ns.map((p) => ({ value: p.value == null ? null : p.value / 60, tip: `${shortDay(p.date)}: ${p.value == null ? "no record" : hoursText(p.value)}` })), labels: edgeLabels(ns, (p) => shortDay(p.date)) })}
     ${table(["Day", "Asleep"], ns.filter((p) => p.value != null).map((p) => [shortDay(p.date), hoursText(p.value)]))}</section>` : "";
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body">${moving}${intensityPanel}${stepsPanel}${sitting}${nightsPanel}${batteryPanel}${restingPanel}${hrvPanel}${stressPanel}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body h-trends">${moving}${intensityPanel}${stepsPanel}${sitting}${nightsPanel}${batteryPanel}${restingPanel}${hrvPanel}${stressPanel}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -1555,7 +1593,7 @@ function settingsView() {
   const sel = (id, label, opts, v) => `<div class="sr-field"><label for="${id}">${label}</label><select class="sr-select" id="${id}"><option value="">—</option>${opts.map(([val, l]) => `<option value="${val}" ${String(v ?? "") === String(val) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
   const num = (id, label, v, help = "") => `<div class="sr-field"><label for="${id}">${label}</label><input class="sr-input" id="${id}" inputmode="decimal" value="${v ?? ""}">${help ? `<span class="sr-help">${help}</span>` : ""}</div>`;
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => [i + 1, m]);
-  return `<header class="sr-appbar"><h1>Settings</h1></header><form class="h-body" id="settings">
+  return `<header class="sr-appbar"><h1>Settings</h1></header><form class="h-body h-set" id="settings">
     <section class="sr-panel"><div class="sr-panel-head"><span>You</span></div>
       ${sel("s-sex", "Body (for the calorie sum)", [["male", "Male"], ["female", "Female"]], p.sex)}
       <div class="h-two">${num("s-by", "Year born", p.birth_year)}${sel("s-bm", "Month", months, p.birth_month)}</div>
