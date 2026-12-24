@@ -1,10 +1,11 @@
-// Health v1.4: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.20: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
-import { priorAverage, stressMinutes, watchSteps, restingOvernight, nightAxis, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES } from "./lib/watch.js";
+import { priorAverage, stressMinutes, watchSteps, restingOvernight, nightAxis, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES, nightRange, daySleep, RANGE_NIGHTS } from "./lib/watch.js";
 import { CARD_RANGES, cardFrom, facts, dayStats, hourly, stageShares, weekByDay } from "./lib/cards.js";
 import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
+import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nightAfter, NIGHTS_NEEDED, settle, sitFigures, stripOf, swimAround, timesOf, zoneFloors, zoneMinutes } from "./lib/activities.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName } from "./lib/food.js";
 
@@ -88,8 +89,19 @@ const METRIC = {
   stress: ["--ring-move", '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-4.5"/>'],
   intensity: ["--ring-move", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
   heart: ["--ring-still", '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'],
+  hrv: ["--accent", '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'],
   night: ["--ring-move", '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'],
   meetings: ["--ring-still", '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5M17.5 14a5.5 5.5 0 0 1 3 5"/>'],
+  asleep: ["--ring-still", '<path d="M11 19.5S4.5 15.4 4.5 10A3.9 3.9 0 0 1 11 7.6 3.9 3.9 0 0 1 17.5 10c0 5.4-6.5 9.5-6.5 9.5z"/><path d="M17 3h4l-4 4h4"/>'],
+  swim: ["--ring-move", '<path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="16.5" cy="7" r="2"/><path d="M6 13.5l4.5-4.5 4 3.5"/>'],
+  class: ["--ring-still", '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>'],
+  walk: ["--accent", '<circle cx="13" cy="4.5" r="1.8"/><path d="M9 21l3-6-2.5-3 1.5-5 3.5 3 3 1M12 15l3.5 6M11 7l-3.5 3.5"/>'],
+  meditation: ["--ring-still", '<circle cx="12" cy="5.5" r="2.3"/><path d="M12 10c-3 0-4 2.5-4.5 5.5M12 10c3 0 4 2.5 4.5 5.5M4 19.5c4-3 12-3 16 0"/>'],
+  stretch: ["--accent", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>'],
+  temp: ["--ring-move", '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>'],
+  zones: ["--ring-still", '<path d="M4 20v-6M9 20V9M14 20V5M19 20v-8"/>'],
+  settle: ["--ring-move", '<path d="M4 6c5 0 5 11 11 11h5"/><path d="M17 14l3 3-3 3"/>'],
+  list: ["--accent", '<path d="M4 7h16M4 12h16M4 17h10"/>'],
   figures: ["--ring-still", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
 };
 // card names a card that opens (v1.14): the head ends in a chevron button, and a tap anywhere on the
@@ -159,8 +171,8 @@ const pct = (v) => `${Math.max(0, Math.min(100, v))}%`;
 const n0 = (v) => Math.round(v).toLocaleString("en-GB");
 const made = (t) => `<p class="h-gauge-note h-made"><b>Made from</b> ${t}</p>`;
 const MADE = {
-  overnight: made("your pulse at the wrist. HRV is the average through your sleep. Resting is your lowest 30 minutes."),
   hrv: made("the small differences between heartbeats, averaged through your sleep."),
+  asleep: made("your pulse at the wrist, averaged through your main sleep."),
   resting: made("your lowest 30 minutes of heart rate in the day."),
   sleep: made("movement and pulse. An estimate that can run a bit long."),
   stress: made("the gaps between heartbeats while you're still. It shows how revved up your body is, not how you feel, and not good or bad."),
@@ -184,22 +196,46 @@ function watchGroups(day) {
 }
 /** Resting heart rate only counts for a night the watch was worn; without one Garmin takes it from the waking day. */
 const restingOn = (d) => restingOvernight(state.wellness?.[d], state.sleeps?.[d]);
-const breathingOn = (d) => state.detail?.[d]?.sleep?.breathing ?? null;
-// The last two weeks as a small line under a tile, his average dashed (the Mac only: a phone tile has no room).
-function twoWeeks(on, date, avg) {
-  const pts = Array.from({ length: 14 }, (_, i) => [i, on(addDays(date, i - 13))]).filter((p) => p[1] != null);
-  if (pts.length < 3) return "";
-  const W = 140, H = 64, vals = pts.map((p) => p[1]).concat(avg ?? []), lo = Math.min(...vals), hi = Math.max(...vals), x = (i) => 4 + (i / 13) * (W - 8), y = (v) => H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 12);
-  return `<svg class="h-two-weeks" viewBox="0 0 ${W} ${H}" aria-hidden="true">${avg != null ? `<line class="h-limit" x1="0" x2="${W}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"></line>` : ""}${runs(pts, 1).map((g) => `<polyline class="h-line" points="${g.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("")}<circle class="h-dot" cx="${x(pts.at(-1)[0]).toFixed(1)}" cy="${y(pts.at(-1)[1]).toFixed(1)}" r="4"></circle></svg>`;
+const asleepAny = (d) => state.wellness?.[d]?.sleep_hr ?? null;
+const asleepOn = (d) => daySleep(state.sleeps?.[d]) ? null : asleepAny(d);
+const hrvAny = (d) => state.wellness?.[d]?.hrv ?? null;
+const hrvNight = (d) => daySleep(state.sleeps?.[d]) ? null : hrvAny(d);
+// Where last night sits against the nights before, as a fact and not a verdict.
+function against(v, r) {
+  if (v == null || !r) return "";
+  const range = r.settled ? "your usual range" : "your range so far";
+  if (v < r.lo) return r.settled ? `below ${range}` : `lowest of ${r.nights + 1} nights`;
+  if (v > r.hi) return r.settled ? `above ${range}` : `highest of ${r.nights + 1} nights`;
+  return `within ${range}`;
+}
+function nightsChart({ id, on, any, date, r, unit, label }) {
+  const N = r?.settled ? 28 : 14, W = 326, H = mac.matches ? 160 : 138, L = 30, B = 20;
+  const all = Array.from({ length: N }, (_, i) => { const d = addDays(date, i - N + 1); return { i, d, v: on(d), odd: on(d) == null ? any(d) : null }; });
+  const vals = all.flatMap((p) => [p.v, p.odd]).concat(r ? [r.lo, r.hi] : []).filter((v) => v != null);
+  const lo = Math.floor((Math.min(...vals) - 2) / 5) * 5, hi = Math.ceil((Math.max(...vals) + 2) / 5) * 5;
+  const x = (i) => L + 8 + (i / (N - 1)) * (W - L - 16), y = (v) => (H - B) - ((v - lo) / (hi - lo)) * (H - B - 8);
+  const band = r ? `<rect class="h-range" x="${L}" width="${W - L}" y="${y(r.hi)}" height="${Math.max(2, y(r.lo) - y(r.hi))}" rx="4"></rect>${[r.hi, r.lo].map((v) => `<text class="h-axis h-axis-lim" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}` : "";
+  const line = runs(all.filter((p) => p.v != null).map((p) => [p.i, p.v]), 1).filter((g) => g.length > 1).map((g) => `<polyline class="h-line h-line-soft" points="${g.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("");
+  const dots = all.map((p) => p.v != null ? `<circle class="h-dot${p.d === date ? " h-dot-now" : ""}" cx="${x(p.i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${p.d === date ? 7 : 4}"></circle>` : p.odd != null ? `<circle class="h-dot-odd" cx="${x(p.i).toFixed(1)}" cy="${y(p.odd).toFixed(1)}" r="4"></circle>` : "").join("");
+  const ends = [0, Math.floor((N - 1) / 2), N - 1].map((i, k) => `<text class="h-axis" x="${k === 2 ? W : x(i)}" y="${H - 3}" text-anchor="${k === 2 ? "end" : k ? "middle" : "start"}">${k === 2 && date === state.today ? "last night" : shortDay(all[i].d)}</text>`).join("");
+  return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${band}<line class="h-base" x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}"></line>${line}${dots}${ends}</svg>`;
+}
+function nightCard({ key, card, title, unit, on, any = on, date, madeOf }) {
+  const v = on(date) ?? any(date);
+  if (v == null) return "";
+  const r = nightRange(on, date), N = r?.settled ? 28 : 14;
+  const odd = Array.from({ length: N }, (_, i) => addDays(date, -i)).some((d) => on(d) == null && any(d) != null);
+  const rangeText = r ? `${r.lo} to ${r.hi} ${unit}` : "";
+  const keyRow = `<p class="h-nkey">${r ? `<span><i class="k-range"></i>${r.settled ? "8 in 10 nights" : "Range so far"}: ${rangeText}</span>` : ""}${odd ? `<span><i class="k-odd"></i>Slept in the day, not counted</span>` : ""}</p>`;
+  const week = r?.settled ? priorAverage(on, addDays(date, 1), 7) : null; // one night is noisy: the last seven say more
+  const count = week ? `<p class="h-gauge-note">Last ${week.days} nights average <b>${Math.round(week.average)} ${unit}</b></p>` : r && !r.settled ? `<div class="h-build"><div class="h-track" role="img" aria-label="${r.nights} of ${RANGE_NIGHTS} nights"><i class="h-fill" style="left:0;width:${pct((r.nights / RANGE_NIGHTS) * 100)}"></i></div><span class="h-muted">${r.nights} of ${RANGE_NIGHTS} nights to know your usual</span></div>` : "";
+  return `<section class="sr-panel h-card" data-card="${card}" aria-label="${title}">${head(key, title, "", card)}<div class="h-figline"><span><b class="h-big">${v}</b> ${unit}</span><span class="h-muted">${on(date) == null ? "slept in the day" : against(v, r)}</span></div>${nightsChart({ id: `d-n-${card}`, on, any, date, r, unit, label: `${title}, the last ${N} nights. Last night ${v} ${unit}${r ? `, ${against(v, r)}, ${rangeText}` : ""}` })}${keyRow}${count}${madeOf}</section>`;
 }
 function overnight(day) {
-  const d = day.date, hrv = (x) => state.wellness?.[x]?.hrv;
-  const tiles = [["HRV", "ms", hrv, "hrv"], ["Resting heart rate", "bpm", restingOn, "resting"], ["Breathing, estimate", "a min", breathingOn, "breathing"]]
-    .map(([label, unit, on, card]) => ({ on, label, unit, card, v: on(d), avg: priorAverage(on, d) }));
-  if (tiles.every((t) => t.v == null)) return { html: "", meta: "" };
-  const nights = Math.max(0, ...tiles.map((t) => t.avg?.days ?? 0));
-  const html = `<div class="h-how4 h-how3">${tiles.map((t) => `<button type="button" class="sr-stat h-how" data-card="${t.card}" aria-label="Open ${t.label}"><div class="sr-stat-value">${t.v == null ? "—" : `${t.v}<small> ${t.unit}</small>`}</div><div class="sr-stat-label">${t.label}</div><span class="h-vs">${t.avg ? `average ${Math.round(t.avg.average)}` : "no average yet"}</span>${mac.matches ? twoWeeks(t.on, d, t.avg?.average) : ""}</button>`).join("")}</div>${MADE.overnight}`;
-  return { html, meta: nights ? `average of ${nights} nights` : "" };
+  const date = day.date;
+  return { html: nightCard({ key: "hrv", card: "hrv", title: "HRV", unit: "ms", on: hrvNight, any: hrvAny, date, madeOf: MADE.hrv })
+    + nightCard({ key: "heart", card: "resting", title: "Resting heart rate", unit: "bpm", on: restingOn, date, madeOf: MADE.resting })
+    + nightCard({ key: "asleep", card: "asleep", title: "Heart rate asleep", unit: "bpm", on: asleepOn, any: asleepAny, date, madeOf: MADE.asleep }), meta: "" };
 }
 
 // Minutes in each of Garmin's stress ranges, in shades of one colour so none reads as good or bad.
@@ -400,8 +436,9 @@ function openWorkout(date, id) {
       label: `Temperature at the watch, ${Math.min(...vals)} to ${Math.max(...vals)} degrees` })}
       ${k === "swim" ? `<p class="h-gauge-note">The watch sits on your wrist, so it reads warm at first and settles towards the water's temperature.</p>` : ""}`;
   }
-  const zones = zonesOf(w);
-  const zoneHtml = zones ? `<h3 class="h-sec">Time in each heart rate zone</h3><div class="h-zones" role="img" aria-label="${esc(zones.map(([l, m]) => `${l} ${m} min`).join(", "))}">${zones.map(([l, m, sh], i) => sh ? `<i data-z="${i + 1}" style="flex:${sh}"></i>` : "").join("")}</div>
+  // His own zones (Moves), from the readings; Garmin's only where there are none.
+  const mine = zoneMinutes(hr, maxHr()), zones = mine ? null : zonesOf(w);
+  const zoneHtml = mine ? `<h3 class="h-sec">Time in each heart rate zone</h3>${zoneBlock(mine, maxHr())}` : zones ? `<h3 class="h-sec">Time in each heart rate zone</h3><div class="h-zones" role="img" aria-label="${esc(zones.map(([l, m]) => `${l} ${m} min`).join(", "))}">${zones.map(([l, m, sh], i) => sh ? `<i data-z="${i + 1}" style="flex:${sh}"></i>` : "").join("")}</div>
     <dl class="h-figs h-zone-list">${zones.map(([l, m], i) => `<div data-z="${i + 1}"><dt><i></i>${esc(l)}</dt><dd>${m}<small> min</small></dd></div>`).join("")}</dl>` : "";
   const sub = [formatDate(date), spanText(w), w.ifit ? "with the watch" : ""].filter(Boolean).join(", ");
   showSheet(`${sheetHead(esc(titleOf(w)))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(sub)}</p>
@@ -458,7 +495,7 @@ const NIGHT_FROM = -240, NIGHT_TO = 720; // minutes from midnight: 20:00 the eve
 function nightPanel(day) {
   const n = state.sleeps?.[day.date], g = state.detail?.[day.date]?.sleep;
   if (!n && !g) return "";
-  return `<section class="sr-panel h-card" data-card="night" aria-label="Main sleep">${head("night", "Main sleep", g?.score != null ? `Garmin sleep score ${g.score}` : "", "night")}${nightBody(n, g)}${MADE.sleep}</section>`;
+  return `<section class="sr-panel h-card" data-card="night" aria-label="Main sleep">${head("night", "Main sleep", "", "night")}${nightBody(n, g)}${g?.score != null ? `<p class="h-gauge-note h-breath-line">Garmin sleep score <b>${g.score}</b> of 100</p>` : ""}${g?.breathing != null ? `<button type="button" class="h-breath" data-card="breathing">Breathing <b>${g.breathing} a minute</b>, an estimate</button>` : ""}${MADE.sleep}</section>`;
 }
 // The hours asleep, bed and up times, and the chart (hypnogram or bed-to-up bar); Today and its opened card share it.
 function nightBody(n, g) {
@@ -542,6 +579,15 @@ const ringSeries = (from, to) => {
   for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])); rows.push({ date: d, eat: state.foodDays?.[d] ?? null, move: day ? r.move : null, still: day ? r.still : null }); }
   return rows;
 };
+// A night's figure opened: where it sits in his range, then every night.
+function nightOpened({ title, name, what, unit, on, any, date, from, pad, madeOf }) {
+  const v = on(date) ?? any(date), r = nightRange(on, date);
+  const day = v == null ? "" : `<div class="h-figline"><span><b class="h-big">${v}</b> ${unit}</span><span class="h-muted">${on(date) == null ? "slept in the day" : against(v, r)}</span></div>${r ? `<p class="h-gauge-note">${r.settled ? "Your usual, 8 in 10 nights" : `Your range so far, ${r.nights} nights`}: ${r.lo} to ${r.hi} ${unit}</p>` : ""}${madeOf}`;
+  const s = daily(Object.keys(state.wellness ?? {}).sort().map((d) => ({ date: d, v: any(d) })), "v", from, date), f = facts(s);
+  const hist = f ? lineHist(`k-n-${name.slice(0, 3)}`, s, ` ${unit}`, pad, f) + figsDl([["Average", Math.round(f.average), unit], ["Highest", f.best.value, shortDay(f.best.date)], ["Lowest", f.least.value, shortDay(f.least.date)]])
+    + historyTable(["Day", name], s, (x) => `${x} ${unit}`) : noneYet(what);
+  return { title, day, histTitle: `${title}, a night`, hist };
+}
 const CARDS = {
   rings(date, from) {
     const d = state.days.find((x) => x.date === date), r = ringsOn(d, date);
@@ -618,14 +664,8 @@ const CARDS = {
       + historyTable(["Day", "Resting"], s, (v) => `${v} bpm`) : noneYet("resting heart rates");
     return { title: "Heart rate", day, histTitle: "Resting heart rate, a night", hist: hist + (f ? MADE.resting : "") };
   },
-  hrv(date, from) {
-    const v = state.wellness?.[date]?.hrv, avg = priorAverage((d) => state.wellness?.[d]?.hrv, date);
-    const day = v == null ? "" : `<div class="h-figline"><span><b class="h-big">${v}</b> ms overnight</span><span class="h-muted">${avg ? `average ${Math.round(avg.average)} over ${avg.days} nights` : "no average yet"}</span></div>${MADE.hrv}`;
-    const s = wSeries("hrv", from, date), f = facts(s);
-    const hist = f ? lineHist("k-hrv-h", s, " ms", 10, f) + figsDl([["Average", Math.round(f.average), "ms"], ["Highest", f.best.value, shortDay(f.best.date)], ["Lowest", f.least.value, shortDay(f.least.date)]])
-      + historyTable(["Day", "HRV"], s, (x) => `${x} ms`) : noneYet("HRV readings");
-    return { title: "HRV", day, histTitle: "HRV, a night", hist };
-  },
+  hrv: (date, from) => nightOpened({ title: "HRV", name: "HRV", what: "HRV readings", unit: "ms", on: hrvNight, any: hrvAny, date, from, pad: 10, madeOf: MADE.hrv }),
+  asleep: (date, from) => nightOpened({ title: "Heart rate asleep, average", name: "Asleep", what: "nights with a heart rate", unit: "bpm", on: asleepOn, any: asleepAny, date, from, pad: 5, madeOf: MADE.asleep }),
   night(date, from) {
     const n = state.sleeps?.[date], g = state.detail?.[date]?.sleep;
     let day = "";
@@ -712,7 +752,7 @@ function enlarge(section) {
 }
 
 // Trends' charts that have a card of their own.
-const TREND_CARDS = { "c-steps": "steps", "c-battery": "battery", "c-stress": "stress", "c-intensity": "intensity", "c-resting": "heart", "c-hrv": "hrv", "c-nights": "night" };
+const TREND_CARDS = { "c-steps": "steps", "c-battery": "battery", "c-stress": "stress", "c-intensity": "intensity", "c-resting": "heart", "c-hrv": "hrv", "c-asleep": "asleep", "c-nights": "night" };
 // Every card that opens: its chevron and the tiles open it; a tap on the card opens it too, except on its
 // chart (which reads out a figure), a link, a button or a fold.
 function wireCards(root = $app) {
@@ -742,7 +782,7 @@ function wireCards(root = $app) {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", work: "Work", other: "Exercise" };
+const KIND_NAMES = { swim: "Swim", sauna: "Sauna", class: "Class", meditation: "Meditation", walk: "Walk", run: "Run", stretch: "Stretch", work: "Work", other: "Exercise" };
 const CLASS_TYPES = ["Strength", "Cardio", "Yoga", "Stretch", "HIIT", "Walking", "Other"];
 const PLACES = ["Havre des Pas pool", "The sea", "Somewhere else"];
 // iFit's workouts are only in its app (iFIT Workouts, com.ifit.wolf); ifit.com/classes doesn't exist.
@@ -776,7 +816,143 @@ function todayStub() {
   return { date: state.today, journal_id: null, morning: null, photos: [], activities: [], meditation: null, sleep: null, stress: null, felt: null };
 }
 
-// --- Moves: every activity, and the iFit class timer ---
+// --- Moves (v1.20, Stew, 24 Dec 2026): sea swims, iFit classes, walks, meditation and stretching ---
+// A card each with its last 14 days; a card opens that one's own figures (#moves&swim), beside the cards on
+// the Mac and as its own page on a phone. The iFit class timer and everything logged stay here too.
+const moves = { picked: {}, top: 0 };
+const movesKind = () => { const k = location.hash.slice(1).split("&")[1]; return ACTIVITIES.some((a) => a.key === k) ? k : null; };
+const heartIn = (t) => (t?.w ? heartOf(t.w, state.detail?.[t.date]?.hr) : null);
+const sideOf = (t) => eitherSide(t.w, state.detail?.[t.date]?.hr);
+const maxHr = () => maxHeart(state.profile, state.workouts, state.today);
+const zonesIn = (t) => zoneMinutes(heartIn(t), maxHr());
+const hardMinutes = (t) => { const z = zonesIn(t); return z ? Math.round(z[3] + z[4] + z[5]) : null; };
+const minText = (m) => (m == null ? null : `${Math.round(m)} min`);
+const kmText = (m) => (m == null ? null : `${(m / 1000).toFixed(2)} km`);
+const paceText = (s) => (s == null ? null : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
+
+// A card's own figure: [figure, unit, what it is about]. Without the watch, the minutes from the Journal.
+function leadFigure(kind, t) {
+  const f = t.w?.figures ?? {}, day = shortDay(t.date);
+  if (kind === "swim" && f.avg_hr != null) return [f.avg_hr, "bpm average", [day, f.distance_m != null && `${Math.round(f.distance_m)} m`]];
+  if (kind === "class" && hardMinutes(t) != null) return [hardMinutes(t), "min in zones 3 to 5", [day]];
+  if (kind === "walk" && f.distance_m != null) return [(f.distance_m / 1000).toFixed(1), "km", [day, f.avg_hr != null && `heart ${f.avg_hr}`]];
+  return [t.minutes == null ? "—" : Math.round(t.minutes), "min", [day, t.w ? f.avg_hr != null && `heart ${f.avg_hr}` : "no heart rate"]];
+}
+function strip(times, name) {
+  const s = stripOf(times, state.today), most = Math.max(1, ...s.map((d) => d.minutes)), on = s.filter((d) => d.times).length;
+  return `<div class="h-strip" role="img" aria-label="${esc(`${name}: ${plural(on, "day")} of the last ${s.length}`)}">${s.map((d) => `<i${d.times ? ` class="on" style="height:${Math.max(24, (d.minutes / most) * 100)}%"` : ""}></i>`).join("")}</div><div class="h-scale"><span>${shortDay(s[0].date)}</span><span>today</span></div>`;
+}
+function moveCard({ key, name }, shown) {
+  const times = timesOf(key, state.days, state.workouts), n = stripOf(times, state.today).reduce((a, d) => a + d.times, 0), lead = times.length ? leadFigure(key, times.find((t) => t.w) ?? times[0]) : null;
+  return `<a class="sr-panel h-card h-movecard" href="#moves&${key}" ${shown === key ? 'aria-current="true"' : ""}>${head(key, name, n ? `${n} in 14 days` : "").replace(/<\/span><\/div>$/, `<span class="h-open" aria-hidden="true">${NEXT}</span></span></div>`)}
+    ${lead ? `<div class="h-figline"><span><b class="h-big">${lead[0]}</b> ${lead[1]}</span><span class="h-muted">${esc(lead[2].filter(Boolean).join(", "))}</span></div>` : `<p class="h-gauge-note">Nothing recorded yet</p>`}${strip(times, name)}</a>`;
+}
+
+// Heart rate or temperature from the start of the activity, with the time before it in grey behind.
+function overlayChart({ id, now, before, from, to, lo, hi, grid, ticks, shade, label, high = 200 }) {
+  const W = mac.matches ? 760 : 326, H = mac.matches ? high : Math.round(high * 0.8), L = 30, B = 18;
+  const x = (t) => L + ((t - from) / (to - from)) * (W - L - 2), y = (v) => (H - B) - ((v - lo) / (hi - lo)) * (H - B - 6);
+  const line = (pts, c) => runs(pts ?? [], 5).filter((r) => r.length > 1).map((r) => `<polyline class="h-line ${c}" points="${r.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("");
+  return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${shade ? `<rect class="h-span" x="${x(shade.from).toFixed(1)}" y="0" width="${(x(shade.to) - x(shade.from)).toFixed(1)}" height="${H - B}"></rect><text class="h-axis" x="${((x(shade.from) + x(shade.to)) / 2).toFixed(1)}" y="11" text-anchor="middle">${esc(shade.name)}</text>` : ""}
+    ${grid.map((v) => `<line class="h-grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"></line><text class="h-axis" x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}<line class="h-base" x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}"></line>
+    ${line(before, "h-line-prev")}${line(now, "")}${ticks.map(([t, s], i) => `<text class="h-axis" x="${x(t).toFixed(1)}" y="${H - 3}" text-anchor="${i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}">${esc(s)}</text>`).join("")}</svg>`;
+}
+const niceScale = (lines, step, pad) => { const vs = lines.flat().map((p) => p[1]), lo = Math.floor((Math.min(...vs) - pad) / step) * step, hi = Math.ceil((Math.max(...vs) + pad) / step) * step; const grid = []; for (let v = lo + step; v < hi; v += step) grid.push(v); return { lo, hi, grid }; };
+const lineKey = (now, before) => `<p class="h-nkey"><span><i class="k-line"></i>${now}</span>${before ? `<span><i class="k-line k-prev"></i>${before}</span>` : ""}</p>`;
+const panel = (icon, title, body, meta = "") => `<section class="sr-panel" aria-label="${esc(title)}">${head(icon, title, meta)}${body}</section>`;
+const PULSE = made("your pulse at the wrist.");
+
+// Minutes in each zone, and the one number the zones are shares of.
+function zoneBlock(z, max) {
+  const floors = zoneFloors(max), parts = z.slice(1).map((m, i) => ({ m, i: i + 1, span: i < 4 ? `${floors[i]} to ${floors[i + 1] - 1}` : `${floors[i]} and up` })), below = Math.round(z[0]);
+  return `<div class="h-zones" role="img" aria-label="${esc(parts.map((p) => `Zone ${p.i} ${Math.round(p.m)} min`).join(", "))}">${parts.map((p) => (p.m ? `<i data-z="${p.i}" style="flex:${p.m.toFixed(2)}"></i>` : "")).join("")}</div>
+    <dl class="h-figs h-zone-list h-zones5">${parts.map((p) => `<div data-z="${p.i}"><dt><i></i>Zone ${p.i}</dt><dd>${Math.round(p.m)}<small> min</small></dd><dd class="h-zspan">${p.span}</dd></div>`).join("")}</dl>${below ? `<p class="h-gauge-note">${below} min below Zone 1, under ${floors[0]} bpm</p>` : ""}`;
+}
+function maxStepper(max) {
+  const top = highestRecorded(state.workouts);
+  return `<div class="h-max"><div><b id="max-name">Highest heart rate</b><span>Zones start at 50, 60, 70, 80 and 90% of this.${top ? ` The highest your watch recorded is ${top}.` : ""}</span></div>
+    <div class="h-step" role="group" aria-labelledby="max-name"><button type="button" class="h-icbtn" data-max="-1" aria-label="One lower" ${max <= MAX_HR.least ? "disabled" : ""}>−</button><b aria-live="polite">${max}</b><button type="button" class="h-icbtn" data-max="1" aria-label="One higher" ${max >= MAX_HR.most ? "disabled" : ""}>+</button></div></div>`;
+}
+
+// The times as a table; one the watch recorded can be picked, and shows above.
+function timesTable(kind, times, shown) {
+  const f = (t) => t.w?.figures ?? {}, bpm = (v) => v ?? null;
+  const cols = {
+    swim: [["Distance", (t) => (f(t).distance_m != null ? `${Math.round(f(t).distance_m)} m` : minText(t.minutes))], ["Per 100 m", (t) => paceText(f(t).pace_100m)], ["Heart", (t) => bpm(f(t).avg_hr)], ["Highest", (t) => bpm(f(t).max_hr)]],
+    class: [["Minutes", (t) => (t.w?.minutes ?? t.minutes) == null ? null : Math.round(t.w?.minutes ?? t.minutes)], ["Zones 3 to 5", (t) => minText(hardMinutes(t))], ["Heart", (t) => bpm(f(t).avg_hr)], ["Highest", (t) => bpm(f(t).max_hr)]],
+    walk: [["Distance", (t) => kmText(f(t).distance_m) ?? minText(t.minutes)], ["Per km", (t) => paceText(f(t).pace_km)], ["Heart", (t) => bpm(f(t).avg_hr)], ["Steps", (t) => (f(t).steps != null ? n0(f(t).steps) : null)]],
+    meditation: [["Minutes", (t) => (t.minutes == null ? null : Math.round(t.minutes))], ["First", (t) => (t.w ? sitFigures(t.w, heartIn(t) ?? [], sideOf(t)).first : null)], ["Last", (t) => (t.w ? sitFigures(t.w, heartIn(t) ?? [], sideOf(t)).last : null)], ["Lowest", (t) => (t.w ? sitFigures(t.w, heartIn(t) ?? [], sideOf(t)).lowest : null)]],
+    stretch: [["Minutes", (t) => (t.minutes == null ? null : Math.round(t.minutes))], ["Heart", (t) => bpm(f(t).avg_hr)], ["Highest", (t) => bpm(f(t).max_hr)]],
+  }[kind];
+  const row = (t) => `<tr${t.w && t.w === shown?.w ? ' aria-current="true"' : ""}><th scope="row">${t.w ? `<button type="button" class="h-pick" data-pick="${esc(String(t.w.id))}">${shortDay(t.date)}</button>` : shortDay(t.date)}</th>${cols.map(([, v]) => `<td>${v(t) ?? ""}</td>`).join("")}</tr>`;
+  const table = (list) => `<table class="h-times"><thead><tr><th><span class="sr-visually-hidden">Day</span></th>${cols.map(([h]) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table>`;
+  return table(times.slice(0, 8)) + (times.length > 8 ? `<details class="h-table"><summary>${times.length - 8} earlier</summary>${table(times.slice(8, 60))}</details>` : "");
+}
+
+const DETAIL = {
+  swim(t, prev) {
+    const hr = heartIn(t), f = t.w.figures ?? {}, end = t.w.minutes ?? 0, out = [];
+    if (hr) {
+      const side = sideOf(t), a = swimAround(t.w, side), now = lineOf(t.w, hr, side), was = prev && heartIn(prev) ? lineOf(prev.w, heartIn(prev), sideOf(prev)) : null;
+      const { lo, hi, grid } = niceScale([now, was ?? []], 30, 4), to = Math.ceil(end + 31);
+      out.push(panel("heart", "Heart rate, before, during and after", figsDl([a.before != null && ["15 min before", a.before, "bpm"], f.avg_hr != null && ["Swimming", f.avg_hr, "bpm"], f.max_hr != null && ["Highest", f.max_hr, "bpm"], a.after != null && ["5 to 20 min after", a.after, "bpm"]])
+        + overlayChart({ id: "v-hr", now, before: was, from: -18, to, lo, hi, grid, shade: { from: 0, to: end, name: "in the sea" }, ticks: [[-18, "18 min before"], [0, "start"], [to, `${to} min`]], label: `Heart rate from 18 minutes before the swim to 31 after: ${[a.before != null && `${a.before} before`, f.avg_hr != null && `${f.avg_hr} swimming`, a.after != null && `${a.after} after`].filter(Boolean).join(", ")}` })
+        + lineKey(shortDay(t.date), was && shortDay(prev.date)) + made("your pulse at the wrist: every few seconds in the swim, every 2 minutes around it. Moving about counts too.")));
+    }
+    if (t.w.temps?.length > 1) {
+      const rel = (x) => x.w.temps.map(([m, v]) => [m - x.w.start_min, v]), now = rel(t), was = prev?.w.temps?.length > 1 ? rel(prev) : null, low = (l) => Math.min(...l.map((p) => p[1]));
+      const { lo, hi, grid } = niceScale([now, was ?? []], 5, 1), to = Math.max(end, prev?.w.minutes ?? 0);
+      out.push(panel("temp", "Temperature at your wrist", `<div class="h-figline"><span><b class="h-big">${low(now)}°</b> lowest</span><span class="h-muted">${was ? `${shortDay(prev.date)} ${low(was)}°` : ""}</span></div>`
+        + overlayChart({ id: "v-temp", now, before: was, from: 0, to, lo, hi, grid, high: 150, ticks: [[0, "start"], [to / 2, `${Math.round(to / 2)} min`], [to, `${Math.round(to)} min`]], label: `Temperature at the watch through the swim, down to ${low(now)} degrees` })
+        + lineKey(shortDay(t.date), was && shortDay(prev.date)) + made("the watch's own sensor. It starts warm from your skin and settles near the water.")));
+    }
+    return out.join("");
+  },
+  class(t) {
+    const max = maxHr(), z = zonesIn(t), hr = heartIn(t), f = t.w.figures ?? {}, s = settle(t.w.hr);
+    return (z ? panel("zones", "Time in heart rate zones", zoneBlock(z, max) + maxStepper(max) + made("your pulse at the wrist, split by Health."), `${Math.round(t.w.minutes)} min recorded`) : "")
+      + (hr ? panel("heart", "Heart rate", figsDl([f.avg_hr != null && ["Average", f.avg_hr, "bpm"], f.max_hr != null && ["Highest", f.max_hr, "bpm"], f.calories != null && ["Calories, estimate", n0(f.calories), "kcal"]]) + throughChart(t, hr) + PULSE) : "")
+      + (hr ? panel("settle", "How fast your heart settles", s ? `<div class="h-figline"><span><b class="h-big">−${s.drop}</b> bpm in a minute</span><span class="h-muted">${s.high} to ${s.then}</span></div>` + made("your highest reading and the one a minute later.")
+        : `<p class="h-gauge-note">There is no reading a full minute after your highest. Leaving the watch running for two minutes at the end of a class would show it.</p>`) : "");
+  },
+  walk(t) {
+    const hr = heartIn(t), f = t.w.figures ?? {};
+    return panel("heart", "Heart rate and pace", figsDl([f.avg_hr != null && ["Average", f.avg_hr, "bpm"], f.max_hr != null && ["Highest", f.max_hr, "bpm"], f.distance_m != null && ["Distance", (f.distance_m / 1000).toFixed(2), "km"], f.pace_km != null && ["Pace", paceText(f.pace_km), "/km"]]) + (hr ? throughChart(t, hr) : "") + made("your pulse at the wrist, and GPS for the distance."));
+  },
+  meditation(t) {
+    const hr = heartIn(t), f = t.w.figures ?? {};
+    if (!hr) return "";
+    const s = sitFigures(t.w, hr, sideOf(t)), temps = t.w.temps?.map((p) => p[1]) ?? [], warm = f.temp_avg ?? (temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null);
+    return panel("heart", "Heart rate through the sit", figsDl([s.first != null && ["First 2 min", s.first, "bpm"], s.last != null && ["Last 2 min", s.last, "bpm"], s.lowest != null && ["Lowest", s.lowest, "bpm"], s.after != null && ["15 min after", s.after, "bpm"]]) + throughChart(t, hr) + PULSE)
+      + (warm != null ? panel("temp", "Temperature at your wrist", `<div class="h-figline"><span><b class="h-big">${Math.round(warm)}°</b> average</span></div>` + made("the watch's own sensor, warmed by your skin.")) : "");
+  },
+  stretch(t) {
+    const hr = heartIn(t), f = t.w.figures ?? {};
+    return hr ? panel("heart", "Heart rate", figsDl([["Minutes", Math.round(t.minutes ?? t.w.minutes ?? 0)], f.avg_hr != null && ["Average", f.avg_hr, "bpm"], f.max_hr != null && ["Highest", f.max_hr, "bpm"]]) + throughChart(t, hr) + PULSE) : "";
+  },
+};
+// Heart rate through one activity by the clock; it reads out like every day chart.
+function throughChart(t, hr) {
+  const { lo, hi } = heartScale(hr), from = Math.max(0, Math.floor(t.w.start_min)), to = Math.min(1440, Math.ceil(t.w.start_min + (t.w.minutes ?? 0)));
+  const vs = hr.map((p) => p[1]);
+  return dayChart({ id: "v-line", pts: hr.filter(([m]) => m >= from && m <= to), lo, hi, unit: "bpm", from, to, wide: 760, high: 210, label: `Heart rate from ${clockOf(from)} to ${clockOf(to)}, ${Math.min(...vs)} to ${Math.max(...vs)} beats a minute` });
+}
+const NOT_YET = {
+  swim: "Record a swim on the watch and your heart rate before, during and after it shows here.",
+  class: "Run the watch with a class and your heart rate and zones show here.",
+  walk: "Record a walk on the watch and its distance, pace and heart rate show here.",
+  meditation: "Record a sit on the watch with an activity named Meditation and your heart rate through it shows here.",
+  stretch: "Record a stretch on the watch as Mobility and your heart rate through it shows here.",
+};
+function moveDetail(kind) {
+  const a = ACTIVITIES.find((x) => x.key === kind), times = timesOf(kind, state.days, state.workouts), seen = times.filter((t) => t.w);
+  const t = seen.find((x) => String(x.w.id) === moves.picked[kind]) ?? seen[0] ?? null, prev = t ? seen[seen.indexOf(t) + 1] ?? null : null;
+  const body = t ? DETAIL[kind](t, prev) : "", n = stripOf(times, state.today).reduce((x, d) => x + d.times, 0);
+  return `<div class="h-main h-movedetail"><div class="h-howhead"><h2 class="h-sec">${a.name}</h2>${t ? `<span class="h-muted">${esc(mac.matches ? formatDate(t.date) : shortDate(t.date))}, ${spanText(t.w)}</span>` : ""}</div>
+    ${body || `<section class="sr-panel"><p class="h-gauge-note">${NOT_YET[kind]}</p></section>`}
+    ${times.length ? panel("list", a.many, timesTable(kind, times, t) + (t ? `<button type="button" class="sr-btn sr-btn-secondary h-closefoot" data-whole="${esc(String(t.w.id))}" data-on="${t.date}">${t.w.route ? "Map and all figures" : "All figures"}</button>` : ""), n ? `${n} in 14 days` : "") : ""}</div>`;
+}
+
 function movesView() {
   const run = JSON.parse(store.getItem("health.class") || "null");
   const mins = run ? Math.max(1, Math.round((Date.now() - run.start) / 60000)) : 0;
@@ -784,17 +960,37 @@ function movesView() {
     ? `<section class="sr-panel"><div class="sr-panel-head"><span>iFit class</span><span>${mins} min so far</span></div>
         <p class="sr-help" style="margin:0 0 var(--s3)">Started at ${new Date(run.start).toTimeString().slice(0, 5)}. Log it when you finish.</p>
         <div class="h-actions"><button class="sr-btn sr-btn-quiet" id="class-cancel" type="button">Cancel</button><button class="sr-btn sr-btn-primary" id="class-done" type="button">Finished: log it</button></div></section>`
-    : `<section class="sr-panel"><div class="sr-panel-head"><span>Classes</span></div>
-        <p class="sr-help" style="margin:0 0 var(--s3)">Opens iFit in a new tab and starts a timer here. Come back when you finish and log it.</p>
-        <button class="sr-btn sr-btn-primary" id="class-start" type="button">Start an iFit class</button></section>`;
+    : `<button class="sr-btn sr-btn-primary h-startclass" id="class-start" type="button">Start an iFit class</button>`;
   const rows = state.days.flatMap((d) => [
     ...d.activities.map((a) => ({ d, name: a.kind === "class" && a.what ? `Class · ${a.what}` : KIND_NAMES[a.kind] ?? "Exercise", sub: a.place || (a.source === "words" ? "From your words" : /^Garmin\b/.test(a.what ?? "") ? a.what : ""), mins: a.minutes })),
     ...(d.meditation ? [{ d, name: "Meditation", sub: d.meditation.teacher || "", mins: d.meditation.minutes }] : []),
   ]).slice(0, 60);
   const list = rows.length
-    ? `<ul class="sr-list">${rows.map((r) => `<li class="sr-row"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${esc(shortDate(r.d.date))}${r.sub ? " · " + esc(r.sub) : ""}</div></div><span class="sr-row-end">${r.mins ?? "—"}${r.mins ? " min" : ""}</span></li>`).join("")}</ul>`
-    : `<div class="sr-panel sr-empty"><div class="sr-display">Nothing logged yet</div>Tap + to log a swim, class, meditation or a day of physical work.</div>`;
-  return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body h-split"><div class="h-side">${timer}</div>${list}</div>`;
+    ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Everything logged</span><span class="h-muted">from your Journal</span></summary><ul class="sr-list h-did">${rows.map((r) => `<li class="sr-row"><div class="sr-row-main">${esc(r.name)}<div class="sr-row-sub">${esc(shortDate(r.d.date))}${r.sub ? " · " + esc(r.sub) : ""}</div></div><span class="sr-row-end">${r.mins ?? "—"}${r.mins ? " min" : ""}</span></li>`).join("")}</ul></details>` : "";
+  const kind = movesKind() ?? (mac.matches ? "swim" : null);
+  if (kind && !mac.matches) return `<header class="sr-appbar h-backbar"><a class="h-icbtn" href="#moves" aria-label="Back to Moves">${PREV}</a><h1>Moves</h1></header><div class="h-body">${moveDetail(kind)}</div>`;
+  return `<header class="sr-appbar"><h1>Moves</h1></header><div class="h-body h-split h-moves"><div class="h-side">${timer}${ACTIVITIES.map((a) => moveCard(a, kind)).join("")}${list}</div>${kind ? moveDetail(kind) : ""}</div>`;
+}
+let maxTimer;
+function wireMoves() {
+  $app.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    const kind = movesKind() ?? "swim";
+    moves.picked[kind] = b.dataset.pick; render();
+    $app.querySelector(`[data-pick="${b.dataset.pick}"]`)?.focus({ preventScroll: true });
+    if (!mac.matches) window.scrollTo(0, 0);
+  }));
+  $app.querySelector("[data-whole]")?.addEventListener("click", (e) => openWorkout(e.currentTarget.dataset.on, e.currentTarget.dataset.whole));
+  // The zones move at once; the number is saved when he stops tapping.
+  $app.querySelectorAll("[data-max]").forEach((b) => b.addEventListener("click", () => {
+    const max = Math.min(MAX_HR.most, Math.max(MAX_HR.least, maxHr() + Number(b.dataset.max)));
+    state.profile = { ...state.profile, max_hr: max };
+    render();
+    $app.querySelector(`[data-max="${b.dataset.max}"]`)?.focus({ preventScroll: true });
+    clearTimeout(maxTimer);
+    maxTimer = setTimeout(async () => {
+      try { await send("PUT", "/settings", { profile: state.profile }); } catch (x) { toast(x.message); }
+    }, 900);
+  }));
 }
 
 // --- Food: the day's food against the target, scanning, searching, recipes ---
@@ -1553,6 +1749,18 @@ function trendsView() {
     ${table(["Week", "Minutes"], imWeeks.filter((w) => w.total != null).map((w) => [shortDay(w.week), w.total]))}</section>` : "";
   const restingPanel = linePanel(restingSeries(from, to), "Resting heart rate", " bpm", "c-resting", 5);
   const hrvPanel = linePanel(wDaily("hrv"), "HRV, overnight", " ms", "c-hrv", 10);
+  const asleepPanel = linePanel(wDaily("sleep_hr"), "Heart rate asleep", " bpm", "c-asleep", 5);
+  // Garmin's fitness age against his own (v1.20). It moves slowly, so the direction is what to read.
+  const fa = wDaily("fitness_age"), faNow = fa.findLast((p) => p.value != null), own = wDaily("own_age").findLast((p) => p.value != null)?.value ?? null;
+  const agePanel = faNow ? `<section class="sr-panel"><div class="sr-panel-head"><span>Garmin fitness age, estimate</span>${own != null ? `<span class="h-muted">your age ${Math.floor(own)}</span>` : ""}</div><div class="h-figline"><span><b class="h-big">${Math.floor(faNow.value)}</b> years</span></div>
+    ${chart({ id: "c-age", kind: "line", min: Math.floor(Math.min(own ?? 999, ...fa.map((p) => p.value ?? 999))) - 1, max: Math.ceil(Math.max(own ?? 0, ...fa.map((p) => p.value ?? 0))) + 1, limit: own != null ? Math.floor(own) : null, points: fa.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value ?? "no estimate"}` })), labels: edgeLabels(fa, (p) => shortDay(p.date)) })}
+    ${made("your age, resting heart rate, BMI and vigorous exercise, by Garmin's own sum. Read the direction, not the number.")}
+    ${table(["Day", "Fitness age"], fa.filter((p) => p.value != null).map((p) => [shortDay(p.date), p.value]))}</section>` : "";
+  // HRV on the mornings after each activity (v1.20): only once there are enough nights both ways.
+  const na = nightAfter(hrvNight, state.days, state.workouts, from, to);
+  const afterPanel = na.some((x) => x.after.nights + x.other.nights) ? `<section class="sr-panel h-after"><div class="sr-panel-head"><span>HRV the night after</span><span class="h-muted">average, ms</span></div>
+    <table class="h-times"><thead><tr><th><span class="sr-visually-hidden">Activity</span></th><th scope="col">After it</th><th scope="col">Other nights</th></tr></thead><tbody>${na.map((x) => `<tr><th scope="row">${x.name}</th>${x.ready ? `<td><b>${x.after.average}</b> <small>${x.after.nights} nights</small></td><td>${x.other.average} <small>${x.other.nights} nights</small></td>` : `<td colspan="2"><small>${x.after.nights < NIGHTS_NEEDED ? `${x.after.nights} of ${NIGHTS_NEEDED} nights after it` : `${x.other.nights} of ${NIGHTS_NEEDED} nights without it`}</small></td>`}</tr>`).join("")}</tbody></table>
+    ${made("your HRV and your Journal. Nights that went together, which doesn't say one caused the other.")}</section>` : "";
   const t = calorieTarget(state.profile, state.today), limits = dayLimits(t?.target, state.profile?.weight_kg);
   const foodChart = (key, label, limit, unit, id) => {
     if (!trends.food) return `<section class="sr-panel"><div class="sr-panel-head"><span>${label}</span></div>${trends.error ? `<p class="sr-error">${esc(trends.error)}</p>` : `<div class="sr-skel" style="height:${chartSize().H}px;border-radius:var(--r-sm)"></div>`}</section>`;
@@ -1570,7 +1778,7 @@ function trendsView() {
   const nightsPanel = nSum.days ? `<section class="sr-panel"><div class="sr-panel-head"><span>Hours asleep, estimate</span><span class="h-muted">average ${hoursText(Math.round(nSum.average))}</span></div>
     ${chart({ id: "c-nights", points: ns.map((p) => ({ value: p.value == null ? null : p.value / 60, tip: `${shortDay(p.date)}: ${p.value == null ? "no record" : hoursText(p.value)}` })), labels: edgeLabels(ns, (p) => shortDay(p.date)) })}
     ${table(["Day", "Asleep"], ns.filter((p) => p.value != null).map((p) => [shortDay(p.date), hoursText(p.value)]))}</section>` : "";
-  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body h-trends">${moving}${intensityPanel}${stepsPanel}${sitting}${nightsPanel}${batteryPanel}${restingPanel}${hrvPanel}${stressPanel}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
+  return `<header class="sr-appbar"><h1>Trends</h1>${seg}</header><div class="h-body h-trends">${moving}${intensityPanel}${stepsPanel}${sitting}${nightsPanel}${batteryPanel}${restingPanel}${asleepPanel}${hrvPanel}${afterPanel}${agePanel}${stressPanel}${foodChart("kcal", "Calories", t?.target, "kcal", "c-kcal")}${foodChart("fat", "Fat", limits.fat.value, "g", "c-fat")}</div>`;
 }
 
 function wireTrends() {
@@ -1642,7 +1850,7 @@ function openSheet(pre = {}) {
   sheet.classList.remove("h-big");
   const day = state.days[state.index];
   const date = pre.date || (day && day.date <= state.today ? day.date : state.today);
-  const kinds = ["swim", "class", "meditation", "walk", "run", "work"];
+  const kinds = ["swim", "class", "meditation", "walk", "stretch", "run", "work"];
   sheet.innerHTML = `${sheetHead("Log something")}
    <form id="log">
     <div class="h-kinds" role="group" aria-label="What">${kinds.map((k) => `<button type="button" class="sr-btn sr-btn-secondary" data-kind="${k}" aria-pressed="${k === sheetKind}">${KIND_NAMES[k]}</button>`).join("")}</div>
@@ -1715,6 +1923,7 @@ function render() {
     : tab === "trends" ? trendsView()
     : todayView();
   wireFood();
+  wireMoves();
   wireTrends();
   wireDayCharts();
   wireCards();
@@ -1742,7 +1951,7 @@ function render() {
       const err = document.getElementById("s-error"), btn = e.submitter;
       btn?.setAttribute("aria-busy", "true");
       try {
-        const { profile } = await send("PUT", "/settings", { profile: readSettings() });
+        const { profile } = await send("PUT", "/settings", { profile: { ...state.profile, ...readSettings() } });
         state.profile = profile; toast("Settings saved."); location.hash = "#food";
       } catch (x) { err.textContent = x.message; err.hidden = false; }
       finally { btn?.removeAttribute("aria-busy"); }
@@ -1776,7 +1985,12 @@ document.addEventListener("visibilitychange", () => {
 });
 // Back (Android's back button, or the browser's) changes the page: close any open sheet first,
 // or it stays on screen over the new page.
-window.addEventListener("hashchange", () => { if (!sheet.hidden) { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; } render(); });
+window.addEventListener("hashchange", (e) => { if (!sheet.hidden) { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; }
+  // On a phone an activity opens at its top, and going back returns to where Moves was.
+  const opened = /#moves&/.test(e.newURL), left = /#moves&/.test(e.oldURL);
+  if (opened && !left) moves.top = window.scrollY;
+  render();
+  if (!mac.matches && opened) window.scrollTo(0, 0); else if (!mac.matches && left && /#moves$/.test(e.newURL)) window.scrollTo(0, moves.top); });
 
 // The page checks for a new version every time it comes to the front, and reloads once
 // when one takes over, so an update shows without closing the app twice.
