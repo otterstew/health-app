@@ -316,6 +316,34 @@ p.h-sum{display:block;text-align:left}
 .h-pick{min-height:var(--tap);margin:calc(-1 * var(--s2)) 0;padding:0 var(--s2) 0 0;border:0;background:none;color:var(--accent);font:inherit;cursor:pointer}
 .h-backbar{display:flex;align-items:center;justify-content:flex-start;gap:var(--s1)} .h-backbar .h-icbtn{margin-left:calc(-1 * var(--s3))}
 @media (max-width:600px){.h-movedetail .h-figs-watch:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Recipes and cooking (v1.21). */
+.h-ways3{grid-template-columns:repeat(3,1fr);margin:0}
+.h-toRecipes{display:flex;align-items:center;justify-content:space-between;min-height:var(--tap);box-sizing:border-box;padding-block:var(--s2);color:var(--ink);font-weight:600;text-decoration:none} .h-toRecipes>svg,.h-chev{color:var(--ink-3)}
+.h-recipe{gap:var(--s3);padding-block:var(--s1)} .h-recipe b{font-weight:600}
+.h-dish{position:relative;flex:none;width:52px;height:52px;border-radius:var(--r-sm);overflow:hidden;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)} .h-dish img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.h-recipebar{align-items:center;padding-inline:var(--s1)} .h-recipename{padding:0 var(--s1);overflow-wrap:anywhere}
+.h-go{display:grid;grid-template-columns:2fr 1fr;gap:var(--s3)} .h-go>:only-child{grid-column:1/-1}
+.h-recipecols{display:grid;gap:var(--s3)}
+.h-serv{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s2)}
+.h-ings{list-style:none;margin:0;padding:0} .h-ings li{border-top:1px solid var(--line)} .h-serv+.h-ings li:first-child{border-top:1px solid var(--line)} .h-ings li:first-child{border-top:0}
+.h-ings button,.h-ings-step li{display:grid;width:100%;gap:var(--s2);align-items:center;min-height:var(--tap);padding:var(--s2) 0;box-sizing:border-box}
+.h-ings button{grid-template-columns:24px 76px minmax(0,1fr);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer} .h-ings-step li{grid-template-columns:92px minmax(0,1fr)}
+.h-ings i{width:22px;height:22px;box-sizing:border-box;border:1.5px solid var(--edge);border-radius:var(--r-sm);display:grid;place-items:center;color:transparent} .h-ings b{font-weight:600}
+.h-ings [aria-checked=true] i{background:var(--accent);border-color:var(--accent);color:var(--on-accent)} .h-ings [aria-checked=true] b,.h-ings [aria-checked=true] span{color:var(--ink-3);font-weight:400}
+.h-method{list-style:none;counter-reset:step;margin:0;padding:0} .h-method li{counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--s2);padding:var(--s3) 0;border-top:1px solid var(--line);overflow-wrap:anywhere} .h-method li:first-child{border-top:0} .h-method li::before{content:counter(step);font-weight:700;color:var(--accent)}
+.h-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)} .sr-sheet .sr-textarea,.sr-sheet .sr-input{width:100%;min-width:0;box-sizing:border-box} .h-longtext{min-height:180px}
+.h-pages{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);margin-top:var(--s3)} .h-pages>div{position:relative} .h-pages img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:var(--r-sm);display:block} .h-pages .h-sheetx{position:absolute;top:0;right:0;margin:0}
+.h-cooking .sr-tabs,.h-cooking .sr-fab{display:none} .h-cooking .h-page{padding-bottom:0}
+.h-cook{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:auto auto 1fr auto;padding:calc(var(--s3) + env(safe-area-inset-top)) var(--s4) 0}
+.h-cooktop{display:flex;align-items:center;justify-content:space-between;margin:0 calc(-1 * var(--s2))} .h-cooktop h1{margin:0;font:600 var(--t-md) var(--font-ui)}
+.h-cookprog{display:flex;gap:var(--s1);margin:var(--s2) 0 var(--s6)} .h-cookprog i{flex:1;height:6px;border-radius:var(--r-pill);background:var(--surface-2)} .h-cookprog i.on{background:var(--accent)}
+.h-cookmain{display:grid;gap:var(--s5);align-content:start;padding-bottom:var(--s5)}
+.h-cookstep{margin:0;font-size:var(--t-xl);line-height:1.4;font-weight:600;outline:none;overflow-wrap:anywhere}
+.h-cooknext{margin:0;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .h-cooknext b{color:var(--ink);margin-right:var(--s1)} .h-cooknext:empty{display:none}
+.h-cookfoot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:var(--s3);padding:var(--s3) 0 calc(var(--s6) + env(safe-area-inset-bottom));background:var(--bg)} .h-cookfoot .sr-btn{min-height:56px}
+.h-clock{font-size:calc(2 * var(--t-2xl));line-height:1.1;font-weight:700;text-align:center;margin:var(--s2) 0 var(--s4)} .h-timer .h-two>:only-child{grid-column:1/-1} .h-timer[data-up] .h-clock{font-size:var(--t-hero)}
+.h-timer[data-up],.h-timer-small[data-up]{background:var(--warn-soft)} [data-up] [data-clock]{color:var(--warn)}
+.h-timer-small{display:flex;align-items:center;gap:var(--s3);padding-block:var(--s2)} .h-timer-small>span{flex:1;font-size:var(--t-sm);color:var(--ink-2)} .h-timer-small b{font-size:var(--t-lg)}
 /* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
 @media (min-width:1200px){
   .h-page{max-width:none;margin:0 0 0 200px;padding:0 max(var(--s8),calc((100vw - 1380px)/2)) var(--s10)}
@@ -345,6 +373,8 @@ p.h-sum{display:block;text-align:left}
   .h-meets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s8)} .h-meets li+li{border-top:0} .h-meets li:nth-child(n+3){border-top:1px solid var(--line)}
   .h-moves{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
   .h-trends{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .h-recipebar{padding-inline:0} .h-recipecols{gap:var(--s4)} .h-go{grid-template-columns:200px 120px} .h-go>:only-child{grid-column:auto}
+  .h-cooking .h-page{margin:0 auto;padding:0;max-width:720px}
 }
 /* A smaller laptop window: movement and the blend each take the full width, so their heads don't squeeze. */
 @media (min-width:1200px) and (max-width:1379px){
