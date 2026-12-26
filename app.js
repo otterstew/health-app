@@ -9,6 +9,7 @@ import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nigh
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
 import { HABITS, rewardsOf, weeksOf, daysText } from "./lib/habits.js";
+import { PHASE_DAYS, betterOf, loopUrl, nextPhase, phaseDays, phaseOf, resultOf } from "./lib/routine.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -39,8 +40,8 @@ async function load() {
     if (r.status === 401) throw Object.assign(new Error("key"), { code: "badkey" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
-    state = { ...state, habits: null, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ habits: body.habits ?? null, days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
+    state = { ...state, habits: null, routines: null, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
+    store.setItem("health.cache", JSON.stringify({ habits: body.habits ?? null, routines: body.routines ?? null, days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
     loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
@@ -833,7 +834,7 @@ function todayStub() {
 // --- Habits (v1.22): calligraphy, stretching and touch typing ---
 // Shown only when the server sends `habits`: {start, day, habits: {key: score}}, straight from the database's habit_scores(),
 // which the Daily habits morning message reads too. His answers are the only thing saved.
-const habitScore = (h) => { const s = state.habits.habits[h.key]; return { ...s, next_task: s.next, ...rewardsOf(h, s), today: s.days[state.today] ?? null }; };
+const habitScore = (h) => { const s = state.habits.habits[h.key]; return { ...s, next_task: s.next, ...rewardsOf(h, s), today: s.days[state.today] ?? null, routine: state.routines?.[h.key] ?? null }; };
 const TICK = ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
 const STATE_WORDS = { full: "done", tiny: "tiny version", pass: "free pass", miss: "missed", ask: "no answer yet", today: "today, not done yet", ahead: "to come" };
 const habitBtn = (h, date, result, words, kind = "secondary", label = "") => `<button type="button" class="sr-btn sr-btn-${kind}" data-habit="${h.key}" data-on="${date}" data-result="${result}"${label ? ` aria-label="${esc(label)}"` : ""}>${words}</button>`;
@@ -848,15 +849,15 @@ function habitCard(h, first) {
   const pass = s.pass_used ? `Free pass used ${dayName(s.pass_used).toLowerCase() === "today" ? "today" : "on " + new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(s.pass_used + "T12:00:00Z"))}` : "Free pass ready";
   const asks = s.ask.slice(-3).map((d) => `<div class="h-hask"><p><b>${esc(d === addDays(t, -1) ? "Yesterday" : shortDate(d))}:</b> did you do it?</p><div class="h-hbtns">${habitBtn(h, d, "full", "Yes")}${habitBtn(h, d, "tiny", "Tiny")}${habitBtn(h, d, "miss", "No", "quiet")}</div></div>`).join("");
   const done = { full: "Done today", tiny: "Tiny version done today", pass: "Free pass used today", miss: "Missed today" }[s.today];
-  const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>`
+  const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>${s.routine ? `<a class="sr-btn sr-btn-quiet" href="#stretch">Open the stretches</a>` : ""}`
     : t < state.habits.start ? `<p class="h-gauge-note">Starts ${esc(shortDate(state.habits.start))}.</p>`
     : h.auto ? `<p class="h-gauge-note">Finish a session in the typing app's Daily tab and today ticks itself.</p>`
-    : `<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first ? "primary" : "secondary", `${h.name} done today`)}${habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`)}</div>`;
+    : `${s.routine ? startStretches(first) : ""}<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first && !s.routine ? "primary" : "secondary", `${h.name} done today`)}${habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`)}</div>`;
   const pts = h.points ? `<p class="h-hline">${s.level ? `Level <b>${esc(s.level)}</b> · ` : ""}<b>${s.points}</b> ${s.points === 1 ? "point" : "points"}</p>` : "";
   const task = s.next_task && !done ? `<p class="h-hline">Today: <b>${esc(s.next_task)}</b></p>` : "";
   const last = h.rewards?.at(-1).day;
   const rewards = h.rewards ? `<div class="h-hrew"><div class="h-track" role="img" aria-label="${s.streak} of ${last} days"><i class="h-fill h-fill-move" style="left:0;width:${pct(100 * s.streak / last)}"></i></div><ul>${s.rewards.map((r) => `<li ${r.earned ? "data-earned" : ""}><b>Day ${r.day}</b><span>${esc(cap(r.what))}</span><small>${r.earned ? "Earned" : r.day === s.next.day ? `${daysText(s.next.left)} to go` : ""}</small></li>`).join("")}</ul></div>` : "";
-  return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${asks}${act}${habitWeeks(h, s)}${rewards}</section>`;
+  return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${s.routine ? phaseLine(s) : ""}${asks}${act}${habitWeeks(h, s)}${rewards}</section>`;
 }
 function habitsView() {
   const first = HABITS.find((h) => !h.auto && !habitScore(h).today);
@@ -868,7 +869,7 @@ function habitsToday(day) {
   return `<section class="sr-panel h-htoday" aria-label="Habits">${head("habits", "Habits", `${n} of ${all.length} done`)}<ul class="sr-list">${all.map(([h, s]) => {
     const done = s.today === "full" || s.today === "tiny";
     const end = done ? `<span class="h-htick" role="img" aria-label="Done">${TICK}</span>` : s.today ? `<span class="h-muted">${cap(STATE_WORDS[s.today])}</span>` : h.auto ? `<span class="h-muted">Ticks itself</span>` : habitBtn(h, state.today, "full", "Done", "secondary", `${h.name} done today`);
-    return `<li class="sr-row"><a class="sr-row-main" href="#habits"><b>${h.name}</b><div class="sr-row-sub">${h.goal} · ${daysText(s.streak)} in a row</div></a>${end}</li>`;
+    return `<li class="sr-row"><a class="sr-row-main" href="${s.routine && !s.today ? "#stretch" : "#habits"}"><b>${h.name}</b><div class="sr-row-sub">${h.goal} · ${daysText(s.streak)} in a row</div></a>${end}</li>`;
   }).join("")}</ul></section>`;
 }
 function wireHabits() {
@@ -882,6 +883,86 @@ function wireHabits() {
       toast(won ? `Day ${won.day}: ${won.what} is yours.` : !result ? "Undone." : result === "miss" ? (s.days[on] === "pass" ? "Free pass used. Your streak is safe." : "Noted. The streak starts again.") : `${h.name}: ${daysText(s.streak)} in a row.`);
     } catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
   }));
+}
+
+// Stretching, step by step (v1.23): a stretch a screen, its video on loop in the page, then "Done" or "Not done", and either
+// goes to the next. The routine comes from the server ("routines"), never from this file: the page's repo is public.
+// Where he has got to is kept on the device for the day; the last stretch saves the day by itself.
+const stretching = () => currentTab() === "stretch" && !!stretchRoutine();
+const stretchRoutine = () => (state.habits && state.today >= state.habits.start ? state.routines?.stretching : null);
+const STRETCH = HABITS.find((h) => h.key === "stretching");
+let going = null; try { going = JSON.parse(store.getItem("health.stretch") || "null"); } catch {}
+function goingNow() {
+  const r = stretchRoutine();
+  if (going?.date !== state.today || going.phase !== r.phase) going = { date: state.today, phase: r.phase, step: 0, marks: {} };
+  return going;
+}
+const keepGoing = () => store.setItem("health.stretch", JSON.stringify(going));
+function startStretches(first) {
+  const g = goingNow(), n = phaseOf(stretchRoutine()).steps.length, on = g.step > 0 && g.step < n;
+  return `<a class="sr-btn sr-btn-${first ? "primary" : "secondary"} h-hstart" href="#stretch">${on ? `Carry on, stretch ${g.step + 1} of ${n}` : "Start the stretches"}</a>`;
+}
+function phaseLine(s) {
+  const r = s.routine, p = phaseOf(r), n = phaseDays(r, s.days), next = nextPhase(r, s.days);
+  return `<div class="h-hdone h-hphase"><p class="h-hline"><b>${esc(p.name)}</b> · ${next ? `${daysText(n)} done` : `${n} of ${PHASE_DAYS} days`}</p><button type="button" class="sr-btn sr-btn-quiet" id="st-phase">See or change</button></div>${next ? `<div class="h-hask"><p>You've done ${n} days of ${esc(p.name.toLowerCase())}. Ready for the next one?</p><div class="h-hbtns"><button type="button" class="sr-btn sr-btn-secondary" data-phase="${next}">Move to ${esc(r.phases[next - 1].name.toLowerCase())}</button></div></div>` : ""}`;
+}
+const stretchKey = () => { const g = goingNow(); return g.step < phaseOf(stretchRoutine()).steps.length ? `${g.phase}-${g.step}` : ""; };
+const markWord = (m) => (m === "done" ? "Done" : m === "skip" ? "Not done" : "");
+function stretchView() {
+  const g = goingNow(), p = phaseOf(stretchRoutine()), n = p.steps.length, s = p.steps[g.step];
+  const top = `<div class="h-cooktop"><a class="h-icbtn" href="#habits" aria-label="Stop stretching">${CLOSE_X}</a><h1>${s ? `Stretch ${g.step + 1} of ${n}` : "Finished"}</h1><button type="button" class="h-icbtn" id="st-all" aria-label="All the stretches">${R_ICONS.list}</button></div>
+    <div class="h-cookprog" aria-hidden="true">${p.steps.map((_, k) => `<i class="${k <= g.step ? "on" : ""}"></i>`).join("")}</div>`;
+  if (!s) {
+    const did = p.steps.filter((_, i) => g.marks[i] === "done").length, score = habitScore(STRETCH);
+    const words = g.saving ? "Saving today…" : g.failed ? "Today isn't saved yet." : score.today === "full" || score.today === "tiny" ? `Today is ticked. ${daysText(score.streak)} in a row.` : "Nothing is marked done, so today isn't ticked.";
+    return `<div class="h-cook h-stretch">${top}<div class="h-cookmain"><p class="h-cookstep" id="st-name" tabindex="-1">${did} of ${n} done.</p><p class="h-stamount" role="status">${words}</p>${g.failed ? `<p class="sr-error" role="alert">${esc(g.failed)}</p>` : ""}</div>
+      <div class="h-cookfoot"><button type="button" class="sr-btn sr-btn-secondary" id="st-back">Back</button>${g.failed ? `<button type="button" class="sr-btn sr-btn-primary" id="st-save">Try again</button>` : `<a class="sr-btn sr-btn-primary" href="#habits">Back to Habits</a>`}</div></div>`;
+  }
+  const next = p.steps[g.step + 1];
+  return `<div class="h-cook h-stretch" data-stretch="${stretchKey()}">${top}<div class="h-cookmain">
+    <iframe class="h-stvid" src="${loopUrl(s.video)}" title="Video: ${esc(s.name)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div><h2 class="h-cookstep" id="st-name" tabindex="-1">${esc(s.name)}</h2><p class="h-stamount">${esc(s.amount)}${s.optional ? " · optional" : ""}</p></div>
+    <div class="h-stfeel"><b>It's right when</b><ul>${s.feel.map((f) => `<li>${esc(f)}</li>`).join("")}</ul><p>Go gently: 3 out of 10 effort.</p></div>
+    <p class="h-cooknext">${next ? `<b>Next</b> ${esc(next.name)}` : "This is the last one."}</p>
+    <div class="h-stlinks">${g.step ? `<button type="button" class="sr-btn sr-btn-quiet" id="st-back">Back one</button>` : ""}<a class="sr-btn sr-btn-quiet" href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video)}" target="_blank" rel="noopener">Open in YouTube</a></div></div>
+    <div class="h-cookfoot h-stfoot"><button type="button" class="sr-btn sr-btn-secondary" data-mark="skip">Not done</button><button type="button" class="sr-btn sr-btn-primary" data-mark="done">Done</button></div></div>`;
+}
+const stretchList = (steps, row) => `<ul class="sr-list h-stlist">${steps.map((s, i) => `<li class="sr-row">${row(s, i)}</li>`).join("")}</ul>`;
+async function saveStretches() {
+  const g = goingNow(), res = betterOf(habitScore(STRETCH).today, resultOf(phaseOf(stretchRoutine()).steps, g.marks));
+  g.failed = null; if (!res) return;
+  g.saving = true; render();
+  try { state.habits = (await send("POST", "/habits", { habit: "stretching", date: g.date, result: res })).habits; }
+  catch (x) { g.failed = x.message; }
+  g.saving = false; keepGoing(); render();
+}
+function goTo(step) {
+  const g = goingNow(); g.step = step; g.failed = null; keepGoing(); render(); window.scrollTo(0, 0);
+  document.getElementById("st-name")?.focus({ preventScroll: true });
+}
+async function setPhase(phase) {
+  try { state.routines = (await send("POST", "/habits/phase", { habit: "stretching", phase })).routines; closeSheet(); render(); toast(`You're on ${phaseOf(state.routines.stretching).name.toLowerCase()}.`); }
+  catch (x) { toast(x.message); }
+}
+function wireStretches() {
+  const on = (id, f) => document.getElementById(id)?.addEventListener("click", f);
+  $app.querySelectorAll("[data-phase]").forEach((b) => b.addEventListener("click", () => setPhase(Number(b.dataset.phase))));
+  on("st-phase", () => {
+    const r = stretchRoutine() ?? state.routines.stretching;
+    showSheet(`${sheetHead("Your stretches")}<p class="h-muted">${esc(r.source)}. Do at least ${PHASE_DAYS} days of a phase before the next one.</p>${r.phases.map((p, i) => `<section class="h-stphase"><div class="h-hdone"><b>${esc(p.name)} · ${esc(p.weeks.toLowerCase())}</b>${i + 1 === r.phase ? `<span>${TICK}You're here</span>` : `<button type="button" class="sr-btn sr-btn-secondary" data-phase="${i + 1}">Switch to this</button>`}</div><p class="h-muted">${p.steps.map((s) => esc(s.name)).join(", ")}</p></section>`).join("")}<button type="button" class="sr-btn sr-btn-secondary h-closefoot" id="sheet-close">Close</button>`);
+    sheet.querySelectorAll("[data-phase]").forEach((b) => b.addEventListener("click", () => setPhase(Number(b.dataset.phase))));
+  });
+  if (!stretching()) return;
+  const g = goingNow(), n = phaseOf(stretchRoutine()).steps.length;
+  $app.querySelectorAll("[data-mark]").forEach((b) => b.addEventListener("click", () => {
+    g.marks[g.step] = b.dataset.mark; goTo(g.step + 1);
+    if (g.step >= n) saveStretches();
+  }));
+  on("st-back", () => goTo(Math.max(0, g.step - 1))); on("st-save", saveStretches);
+  on("st-all", () => {
+    showSheet(`${sheetHead(esc(phaseOf(stretchRoutine()).name))}${stretchList(phaseOf(stretchRoutine()).steps, (s, i) => `<button type="button" class="sr-row-main h-stgo" data-go="${i}"><b>${i + 1}. ${esc(s.name)}</b><div class="sr-row-sub">${esc(s.amount)}${s.optional ? " · optional" : ""}</div></button><span class="h-muted">${markWord(g.marks[i])}</span>`)}<button type="button" class="sr-btn sr-btn-secondary h-closefoot" id="sheet-close">Close</button>`);
+    sheet.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeSheet(); goTo(Number(b.dataset.go)); }));
+  });
 }
 
 // --- Moves (v1.20, Stew, 24 Dec 2026): sea swims, iFit classes, walks, meditation and stretching ---
@@ -1771,10 +1852,11 @@ const putBack = (r) => { food.recipes = food.recipes.map((x) => (x.id === r.id ?
 // Cooking: one step filling the screen, what it uses, and its timers. The last screen is the plate, to log.
 let wake = null, ticking = null, sound = null;
 const cooking = () => currentTab() === "cook";
+const fullScreen = () => cooking() || stretching();
 async function keepAwake() {
-  if (!cooking()) { wake?.release?.().catch(() => {}); wake = null; return; }
+  if (!fullScreen()) { wake?.release?.().catch(() => {}); wake = null; return; }
   if ((wake && !wake.released) || !navigator.wakeLock || document.visibilityState !== "visible") return;
-  try { wake = await navigator.wakeLock.request("screen"); if (!cooking()) keepAwake(); } catch { wake = null; }
+  try { wake = await navigator.wakeLock.request("screen"); if (!fullScreen()) keepAwake(); } catch { wake = null; }
 }
 const leftOn = (t) => (t.end == null ? t.left : Math.max(0, (t.end - Date.now()) / 1000));
 const ringing = (t) => t.end != null && t.end <= Date.now();
@@ -1840,7 +1922,7 @@ function tick() {
 
 function wireRecipes() {
   keepAwake();
-  document.body.classList.toggle("h-cooking", cooking());
+  document.body.classList.toggle("h-cooking", fullScreen());
   $app.querySelectorAll(".h-dish img").forEach((i) => i.addEventListener("error", () => i.remove()));
   const on = (id, f) => document.getElementById(id)?.addEventListener("click", f);
   on("r-link", openLink); on("r-paste", () => openPaste()); on("r-photo", openRecipePhoto);
@@ -2238,12 +2320,15 @@ function rollDay() {
 }
 function render() {
   rollDay();
-  const tab = currentTab() === "habits" && !state.habits ? "today" : currentTab();
+  const tab = (currentTab() === "habits" && !state.habits) || (currentTab() === "stretch" && !stretching()) ? "today" : currentTab();
   document.querySelector('[data-tab="habits"]').hidden = !state.habits;
-  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (["recipes", "cook"].includes(tab) ? "food" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (["recipes", "cook"].includes(tab) ? "food" : tab === "stretch" ? "habits" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
+  // Something else finishing loading mustn't start his video again.
+  if (tab === "stretch" && stretchKey() && $app.querySelector(".h-stretch")?.dataset.stretch === stretchKey()) return;
   $app.innerHTML = tab === "moves" ? movesView()
     : tab === "habits" ? habitsView()
+    : tab === "stretch" ? stretchView()
     : tab === "food" ? foodView()
     : tab === "recipes" ? recipesView()
     : tab === "cook" ? cookPage()
@@ -2254,6 +2339,7 @@ function render() {
   wireRecipes();
   wireMoves();
   wireHabits();
+  wireStretches();
   wireTrends();
   wireDayCharts();
   wireCards();
@@ -2318,7 +2404,9 @@ document.addEventListener("visibilitychange", () => {
 // or it stays on screen over the new page.
 window.addEventListener("hashchange", (e) => { if (!sheet.hidden) { addMeal = null; stopCamera(); sheet.hidden = scrim.hidden = true; }
   // On a phone an activity opens at its top, and going back returns to where Moves was.
-  if (/#(recipes|cook)&/.test(e.newURL)) setTimeout(() => window.scrollTo(0, 0));
+  // Opened again after the last one: from the first stretch, with nothing marked.
+  if (/#stretch$/.test(e.newURL) && stretching() && !stretchKey()) going = null;
+  if (/#stretch$|#(recipes|cook)&/.test(e.newURL)) setTimeout(() => window.scrollTo(0, 0));
   const opened = /#moves&/.test(e.newURL), left = /#moves&/.test(e.oldURL);
   if (opened && !left) moves.top = window.scrollY;
   render();

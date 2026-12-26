@@ -355,6 +355,11 @@ p.h-sum{display:block;text-align:left}
 .h-hrow i[data-s="full"]{background:var(--accent);color:var(--on-accent)} .h-hrow i[data-s="tiny"]{background:var(--accent-soft);color:var(--ink)} .h-hrow i[data-s="ahead"]{background:none;box-shadow:inset 0 0 0 1px var(--line)} .h-hrow i[data-s="today"]{background:none;box-shadow:inset 0 0 0 2px var(--accent)}
 .h-hrew{margin-top:var(--s4)} .h-hrew ul{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);font-size:var(--t-sm)} .h-hrew li>*{display:block} .h-hrew li b{font-weight:600} .h-hrew li span{color:var(--ink-2)} .h-hrew small{font-size:var(--t-xs);font-weight:600;color:var(--accent)}
 .h-htoday .sr-list{margin:0 calc(-1 * var(--s4)) calc(-1 * var(--s3))} .h-htoday a{color:inherit;text-decoration:none} .h-htoday b{font-weight:600}
+/* Stretching, a stretch a screen (v1.23), on the cooking screens' layout. */
+.h-hphase{margin-top:0} .h-hphase .sr-btn{margin-right:calc(-1 * var(--s5))} .h-hphase .h-hline{margin:0} .h-hstart{display:flex;margin-top:var(--s3)} .h-stretch .h-cookprog{margin-bottom:var(--s4)}
+.h-stvid{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:var(--r-lg);background:var(--surface-2)} .h-stamount{margin:var(--s1) 0 0;font-size:var(--t-lg)}
+.h-stfeel{color:var(--ink-2)} .h-stfeel b{color:var(--ink);font-weight:600} .h-stfeel ul{margin:var(--s1) 0 0;padding-left:var(--s5)} .h-stfeel p{margin:var(--s2) 0 0} .h-stlinks{display:flex;gap:var(--s2);margin-left:calc(-1 * var(--s3))} .h-stfoot{grid-template-columns:1fr 1fr}
+.h-stgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer} .h-stgo b{font-weight:600} .h-stphase{margin-top:var(--s4)} .h-stphase .h-hdone{margin:0} .h-stphase p{margin:var(--s1) 0 0}
 /* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
 @media (min-width:1200px){
   .h-page{max-width:none;margin:0 0 0 200px;padding:0 max(var(--s8),calc((100vw - 1380px)/2)) var(--s10)}
