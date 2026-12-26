@@ -344,6 +344,17 @@ p.h-sum{display:block;text-align:left}
 .h-clock{font-size:calc(2 * var(--t-2xl));line-height:1.1;font-weight:700;text-align:center;margin:var(--s2) 0 var(--s4)} .h-timer .h-two>:only-child{grid-column:1/-1} .h-timer[data-up] .h-clock{font-size:var(--t-hero)}
 .h-timer[data-up],.h-timer-small[data-up]{background:var(--warn-soft)} [data-up] [data-clock]{color:var(--warn)}
 .h-timer-small{display:flex;align-items:center;gap:var(--s3);padding-block:var(--s2)} .h-timer-small>span{flex:1;font-size:var(--t-sm);color:var(--ink-2)} .h-timer-small b{font-size:var(--t-lg)}
+/* Habits (v1.22): a card a habit, its weeks Monday to Sunday. Each mark has its own shape or word, so colour is never the only cue. */
+@media (max-width:1199px){.sr-tabs:has([data-tab="habits"]:not([hidden])) .sr-tab{min-width:0;flex:1}}
+.h-hline{margin:var(--s1) 0 0;font-size:var(--t-sm);color:var(--ink-2)} .h-hline b{color:var(--ink);font-weight:600}
+.h-hbtns{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)} .h-hbtns .sr-btn{flex:1}
+.h-hdone{display:flex;align-items:center;justify-content:space-between;min-height:var(--tap);margin-top:var(--s3)} .h-hdone span,.h-htick{display:inline-flex;align-items:center;gap:var(--s2);color:var(--accent);font-weight:600}
+.h-hask{margin-top:var(--s3);padding:var(--s3);border-radius:var(--r-sm);background:var(--surface-2)} .h-hask p{margin:0;font-size:var(--t-sm)} .h-hask .sr-btn-secondary{background:var(--surface)}
+.h-hweeks{display:grid;gap:var(--s1);margin-top:var(--s4)} .h-hrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s1);text-align:center} .h-hrow b{font-weight:400;font-size:var(--t-xs);color:var(--ink-2)}
+.h-hrow i{display:grid;place-items:center;height:32px;box-sizing:border-box;border-radius:var(--r-sm);font:600 var(--t-xs) var(--font-ui);color:var(--ink-2)} .h-hrow i[data-s]{background:var(--surface-2)}
+.h-hrow i[data-s="full"]{background:var(--accent);color:var(--on-accent)} .h-hrow i[data-s="tiny"]{background:var(--accent-soft);color:var(--ink)} .h-hrow i[data-s="ahead"]{background:none;box-shadow:inset 0 0 0 1px var(--line)} .h-hrow i[data-s="today"]{background:none;box-shadow:inset 0 0 0 2px var(--accent)}
+.h-hrew{margin-top:var(--s4)} .h-hrew ul{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);font-size:var(--t-sm)} .h-hrew li>*{display:block} .h-hrew li b{font-weight:600} .h-hrew li span{color:var(--ink-2)} .h-hrew small{font-size:var(--t-xs);font-weight:600;color:var(--accent)}
+.h-htoday .sr-list{margin:0 calc(-1 * var(--s4)) calc(-1 * var(--s3))} .h-htoday a{color:inherit;text-decoration:none} .h-htoday b{font-weight:600}
 /* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
 @media (min-width:1200px){
   .h-page{max-width:none;margin:0 0 0 200px;padding:0 max(var(--s8),calc((100vw - 1380px)/2)) var(--s10)}
@@ -372,6 +383,8 @@ p.h-sum{display:block;text-align:left}
   .h-grp>.h-trio{display:grid;align-content:center} .h-grp>details.sr-panel{display:block}
   .h-meets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s8)} .h-meets li+li{border-top:0} .h-meets li:nth-child(n+3){border-top:1px solid var(--line)}
   .h-moves{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+  .h-habits{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+  .h-htoday .sr-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))} .h-htoday .sr-row+.sr-row{border-top:0}
   .h-trends{grid-template-columns:repeat(2,minmax(0,1fr))}
   .h-recipebar{padding-inline:0} .h-recipecols{gap:var(--s4)} .h-go{grid-template-columns:200px 120px} .h-go>:only-child{grid-column:auto}
   .h-cooking .h-page{margin:0 auto;padding:0;max-width:720px}
@@ -389,6 +402,7 @@ p.h-sum{display:block;text-align:left}
 <nav class="sr-tabs" aria-label="Sections">
   <a class="sr-tab" href="#today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Today</a>
   <a class="sr-tab" href="#moves" data-tab="moves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16c2 0 2-1.5 4-1.5S8 16 10 16s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="15" cy="6" r="2"/><path d="M7 12l4-4 3 2"/></svg>Moves</a>
+  <a class="sr-tab" href="#habits" data-tab="habits" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg>Habits</a>
   <a class="sr-tab" href="#food" data-tab="food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/></svg>Food</a>
   <a class="sr-tab" href="#trends" data-tab="trends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V7M16 16v-8M21 16V4"/></svg>Trends</a>
 </nav>

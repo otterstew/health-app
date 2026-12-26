@@ -1,4 +1,4 @@
-// Health v1.21: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.22: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
@@ -8,6 +8,7 @@ import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, sum
 import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nightAfter, NIGHTS_NEEDED, settle, sitFigures, stripOf, swimAround, timesOf, zoneFloors, zoneMinutes } from "./lib/activities.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
+import { HABITS, rewardsOf, weeksOf, daysText } from "./lib/habits.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -38,8 +39,8 @@ async function load() {
     if (r.status === 401) throw Object.assign(new Error("key"), { code: "badkey" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
-    state = { ...state, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
-    store.setItem("health.cache", JSON.stringify({ days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
+    state = { ...state, habits: null, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
+    store.setItem("health.cache", JSON.stringify({ habits: body.habits ?? null, days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
     loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
@@ -109,6 +110,11 @@ const METRIC = {
   ingredients: ["--ring-move", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'],
   method: ["--ring-still", '<path d="M3 11h12v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM15 12h6"/><path d="M7 7c0-1 1-1 1-2M11 7c0-1 1-1 1-2"/>'],
   timer: ["--ring-still", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'],
+  // Habits (v1.22)
+  calligraphy: ["--ring-move", '<path d="M4 20c4-1 6-2 8-4l8-8a2.1 2.1 0 0 0-3-3l-8 8c-2 2-3 4-5 7zM14 7l3 3"/>'],
+  stretching: ["--accent", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>'],
+  typing: ["--ring-still", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'],
+  habits: ["--accent", '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/>'],
   plate: ["--accent", '<path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/>'],
   figures: ["--ring-still", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
 };
@@ -169,7 +175,7 @@ function todayView() {
   const totals = t ? `<details class="sr-panel h-fold"><summary class="sr-panel-head"><span>Since ${esc(shortDate(TOTALS_FROM))}</span><span class="h-muted">from your Journal</span></summary><div class="h-totals">${stat(t.swims, "", "Swims")}${stat(t.meditations, "", "Meditations")}${stat(t.meditation_minutes, " min", "Meditating")}</div></details>` : "";
   // Sleep and stress are measured by the watch; his own 0-10 scores and the morning check-in
   // were dropped (Stew, 17 Dec 2026).
-  return `${hero(day)}<div class="h-body h-today">${offline}${felt}<section class="h-grp" data-group="day" aria-label="The day">${ringsPanel(day)}${weekPanel(day)}${more ? `<ul class="sr-list h-acts">${more}</ul>` : ""}</section>${watchGroups(day)}<div class="h-grp" data-group="more">${morning}${totals}</div></div>`;
+  return `${hero(day)}<div class="h-body h-today">${offline}${felt}<section class="h-grp" data-group="day" aria-label="The day">${ringsPanel(day)}${weekPanel(day)}${more ? `<ul class="sr-list h-acts">${more}</ul>` : ""}</section>${habitsToday(day)}${watchGroups(day)}<div class="h-grp" data-group="more">${morning}${totals}</div></div>`;
 }
 
 // --- the watch on Today (v1.18, Stew, 24 Dec 2026) ---
@@ -822,6 +828,60 @@ function toast(words) {
 function todayStub() {
   // No Journal entry yet today: show a card for today so logging has a home.
   return { date: state.today, journal_id: null, morning: null, photos: [], activities: [], meditation: null, sleep: null, stress: null, felt: null };
+}
+
+// --- Habits (v1.22): calligraphy, stretching and touch typing ---
+// Shown only when the server sends `habits`: {start, day, habits: {key: score}}, straight from the database's habit_scores(),
+// which the Daily habits morning message reads too. His answers are the only thing saved.
+const habitScore = (h) => { const s = state.habits.habits[h.key]; return { ...s, next_task: s.next, ...rewardsOf(h, s), today: s.days[state.today] ?? null }; };
+const TICK = ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
+const STATE_WORDS = { full: "done", tiny: "tiny version", pass: "free pass", miss: "missed", ask: "no answer yet", today: "today, not done yet", ahead: "to come" };
+const habitBtn = (h, date, result, words, kind = "secondary", label = "") => `<button type="button" class="sr-btn sr-btn-${kind}" data-habit="${h.key}" data-on="${date}" data-result="${result}"${label ? ` aria-label="${esc(label)}"` : ""}>${words}</button>`;
+
+function habitWeeks(h, s) {
+  const rows = weeksOf(s.days, state.habits.start, state.today);
+  const mark = { full: TICK, tiny: "tiny", pass: "pass", miss: ic('<path d="M7 7l10 10M17 7L7 17"/>'), ask: "?" };
+  return `<div class="h-hweeks" role="group" aria-label="${h.name}, the last ${rows.length === 1 ? "week" : rows.length + " weeks"}"><div class="h-hrow" aria-hidden="true">${"MTWTFSS".split("").map((l) => `<b>${l}</b>`).join("")}</div>${rows.map((w) => `<div class="h-hrow">${w.map((d) => `<i ${d.state ? `data-s="${d.state}" role="img" aria-label="${esc(formatDate(d.date))}: ${STATE_WORDS[d.state]}"` : 'aria-hidden="true"'}>${mark[d.state] ?? ""}</i>`).join("")}</div>`).join("")}</div>`;
+}
+function habitCard(h, first) {
+  const s = habitScore(h), t = state.today;
+  const pass = s.pass_used ? `Free pass used ${dayName(s.pass_used).toLowerCase() === "today" ? "today" : "on " + new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(s.pass_used + "T12:00:00Z"))}` : "Free pass ready";
+  const asks = s.ask.slice(-3).map((d) => `<div class="h-hask"><p><b>${esc(d === addDays(t, -1) ? "Yesterday" : shortDate(d))}:</b> did you do it?</p><div class="h-hbtns">${habitBtn(h, d, "full", "Yes")}${habitBtn(h, d, "tiny", "Tiny")}${habitBtn(h, d, "miss", "No", "quiet")}</div></div>`).join("");
+  const done = { full: "Done today", tiny: "Tiny version done today", pass: "Free pass used today", miss: "Missed today" }[s.today];
+  const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>`
+    : t < state.habits.start ? `<p class="h-gauge-note">Starts ${esc(shortDate(state.habits.start))}.</p>`
+    : h.auto ? `<p class="h-gauge-note">Finish a session in the typing app's Daily tab and today ticks itself.</p>`
+    : `<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first ? "primary" : "secondary", `${h.name} done today`)}${habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`)}</div>`;
+  const pts = h.points ? `<p class="h-hline">${s.level ? `Level <b>${esc(s.level)}</b> · ` : ""}<b>${s.points}</b> ${s.points === 1 ? "point" : "points"}</p>` : "";
+  const task = s.next_task && !done ? `<p class="h-hline">Today: <b>${esc(s.next_task)}</b></p>` : "";
+  const last = h.rewards?.at(-1).day;
+  const rewards = h.rewards ? `<div class="h-hrew"><div class="h-track" role="img" aria-label="${s.streak} of ${last} days"><i class="h-fill h-fill-move" style="left:0;width:${pct(100 * s.streak / last)}"></i></div><ul>${s.rewards.map((r) => `<li ${r.earned ? "data-earned" : ""}><b>Day ${r.day}</b><span>${esc(cap(r.what))}</span><small>${r.earned ? "Earned" : r.day === s.next.day ? `${daysText(s.next.left)} to go` : ""}</small></li>`).join("")}</ul></div>` : "";
+  return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${asks}${act}${habitWeeks(h, s)}${rewards}</section>`;
+}
+function habitsView() {
+  const first = HABITS.find((h) => !h.auto && !habitScore(h).today);
+  return `<header class="sr-appbar"><h1>Habits</h1></header><div class="h-body h-habits">${HABITS.map((h) => habitCard(h, h === first)).join("")}</div>`;
+}
+function habitsToday(day) {
+  if (!state.habits || day.date !== state.today || state.today < state.habits.start) return "";
+  const all = HABITS.map((h) => [h, habitScore(h)]), n = all.filter(([, s]) => s.today === "full" || s.today === "tiny").length;
+  return `<section class="sr-panel h-htoday" aria-label="Habits">${head("habits", "Habits", `${n} of ${all.length} done`)}<ul class="sr-list">${all.map(([h, s]) => {
+    const done = s.today === "full" || s.today === "tiny";
+    const end = done ? `<span class="h-htick" role="img" aria-label="Done">${TICK}</span>` : s.today ? `<span class="h-muted">${cap(STATE_WORDS[s.today])}</span>` : h.auto ? `<span class="h-muted">Ticks itself</span>` : habitBtn(h, state.today, "full", "Done", "secondary", `${h.name} done today`);
+    return `<li class="sr-row"><a class="sr-row-main" href="#habits"><b>${h.name}</b><div class="sr-row-sub">${h.goal} · ${daysText(s.streak)} in a row</div></a>${end}</li>`;
+  }).join("")}</ul></section>`;
+}
+function wireHabits() {
+  $app.querySelectorAll("[data-habit]").forEach((b) => b.addEventListener("click", async () => {
+    const { habit, on, result } = b.dataset;
+    b.setAttribute("aria-busy", "true");
+    try {
+      const { habits } = await send("POST", "/habits", { habit, date: on, result: result || null });
+      state.habits = habits; render();
+      const h = HABITS.find((x) => x.key === habit), s = habitScore(h), won = (result === "full" || result === "tiny") && s.rewards.find((r) => r.day === s.streak);
+      toast(won ? `Day ${won.day}: ${won.what} is yours.` : !result ? "Undone." : result === "miss" ? (s.days[on] === "pass" ? "Free pass used. Your streak is safe." : "Noted. The streak starts again.") : `${h.name}: ${daysText(s.streak)} in a row.`);
+    } catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
+  }));
 }
 
 // --- Moves (v1.20, Stew, 24 Dec 2026): sea swims, iFit classes, walks, meditation and stretching ---
@@ -2178,10 +2238,12 @@ function rollDay() {
 }
 function render() {
   rollDay();
-  const tab = currentTab();
+  const tab = currentTab() === "habits" && !state.habits ? "today" : currentTab();
+  document.querySelector('[data-tab="habits"]').hidden = !state.habits;
   document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (["recipes", "cook"].includes(tab) ? "food" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
   $app.innerHTML = tab === "moves" ? movesView()
+    : tab === "habits" ? habitsView()
     : tab === "food" ? foodView()
     : tab === "recipes" ? recipesView()
     : tab === "cook" ? cookPage()
@@ -2191,6 +2253,7 @@ function render() {
   wireFood();
   wireRecipes();
   wireMoves();
+  wireHabits();
   wireTrends();
   wireDayCharts();
   wireCards();
