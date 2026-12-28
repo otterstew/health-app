@@ -161,6 +161,10 @@ a.sr-btn{text-decoration:none}
 .h-spark{display:block;width:72px;height:28px;overflow:visible}
 .h-spark .h-line{stroke-width:1.5}
 .h-span{fill:var(--accent-soft)}
+/* A recorded class's sections (v1.25): bands in turn over the heart rate, numbered like the list under it. */
+.h-band[data-odd="0"]{fill:var(--accent-soft)} .h-band[data-odd="1"]{fill:var(--surface-2)} .h-band-n{font-size:9px}
+.h-sections .sr-row{gap:var(--s3)} .h-sec-n{flex:none;width:22px;height:22px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:var(--t-xs);display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.h-sections .sr-row-end small{font-weight:400;color:var(--ink-2)}
 /* Workouts from the watch (v1.13): a row opens its sheet; the route north up; time in each heart rate zone. */
 .h-workout .sr-row-end{display:inline-flex;align-items:center;gap:var(--s1);white-space:nowrap}
 .h-workout .sr-row-end svg{color:var(--ink-3)}

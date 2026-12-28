@@ -4,7 +4,7 @@ import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
 import { priorAverage, stressMinutes, watchSteps, restingOvernight, nightAxis, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES, nightRange, daySleep, RANGE_NIGHTS } from "./lib/watch.js";
 import { CARD_RANGES, cardFrom, facts, dayStats, hourly, stageShares, weekByDay } from "./lib/cards.js";
-import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
+import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, sectionStats, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nightAfter, NIGHTS_NEEDED, settle, sitFigures, stripOf, swimAround, timesOf, zoneFloors, zoneMinutes } from "./lib/activities.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
@@ -318,7 +318,7 @@ function dayTicks(from, to) {
 }
 // from/to narrow it to part of the day (a meeting's drill-down, v1.12); shade marks a span (the meeting) and
 // pins marks moments on the line.
-function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, pins = [], tall = false, wide = tall ? 540 : 390, high = tall ? 220 : 176 }) {
+function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, bands = [], pins = [], tall = false, wide = tall ? 540 : 390, high = tall ? 220 : 176 }) {
   const onMac = mac.matches, DW = onMac ? wide : 326;
   const span = to - from, DH = onMac ? high : tall ? 160 : DH0; // tall: in an opened card
   const x = (m) => DL + ((m - from) / span) * (DW - DL), y = (v) => (DH - DB) - ((v - lo) / (hi - lo)) * (DH - DB - 4);
@@ -334,9 +334,14 @@ function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, 
   const yl = (ref == null || Math.abs(y(hi) - y(ref)) > 10 ? `<text class="h-axis" x="${DL - 4}" y="${y(hi) + 3}" text-anchor="end">${hi}</text>` : "")
     + (ref == null || Math.abs(y(lo) - y(ref)) > 10 ? `<text class="h-axis" x="${DL - 4}" y="${y(lo) + 3}" text-anchor="end">${lo}</text>` : "");
   const shadeRect = shade ? `<rect class="h-span" x="${x(shade[0]).toFixed(1)}" y="0" width="${(x(shade[1]) - x(shade[0])).toFixed(1)}" height="${DH - DB}"></rect>` : "";
+  // A recorded class's sections (v1.25): shaded in turn, numbered at the top to match the list under the chart.
+  const bandMarks = bands.map(([a, b], i) => {
+    const x0 = x(Math.max(from, a)), x1 = x(Math.min(to, b));
+    return x1 - x0 < 1 ? "" : `<rect class="h-band" data-odd="${i % 2}" x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="${DH - DB}"></rect>${x1 - x0 >= 10 ? `<text class="h-axis h-band-n" x="${((x0 + x1) / 2).toFixed(1)}" y="10" text-anchor="middle">${i + 1}</text>` : ""}`;
+  }).join("");
   const pinMarks = pins.filter((p) => p[1] != null).map(([m, v]) => `<circle class="h-pin" cx="${x(m).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4"></circle>`).join("");
   return `<svg class="h-chart h-daychart" id="${id}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="${esc(label)}" data-pts="${esc(JSON.stringify(pts))}" data-unit="${esc(unit)}" data-l="${DL}" data-w="${DW}" data-from="${from}" data-to="${to}">
-    ${shadeRect}<line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}${pinMarks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
+    ${shadeRect}${bandMarks}<line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}${pinMarks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
     <p class="h-readout" data-for="${id}" aria-live="polite"></p>`;
 }
 
@@ -403,7 +408,7 @@ function meetingsPanel(day) {
 // A row opens a sheet with Garmin's figures for its kind, the route of an outdoor swim, walk or run,
 // the heart rate through it (the watch's file, else the day's readings) and the time in each zone.
 function activityRow(name, sub, minutes, w) {
-  const line = w ? [sub && sub !== "Garmin" && !/^Garmin\b/.test(sub) ? sub : w.ifit ? titleOf(w) : "", spanText(w), summaryLine(w)].filter(Boolean).join(" · ") : sub;
+  const line = w ? [sub && sub !== "Garmin" && !/^Garmin\b/.test(sub) ? sub : w.ifit || w.recorded?.title ? titleOf(w) : "", spanText(w), summaryLine(w)].filter(Boolean).join(" · ") : sub;
   const inner = `<div class="sr-row-main">${esc(name)}<div class="sr-row-sub">${esc(line)}</div></div><span class="sr-row-end">${minutes ?? "—"} min${w ? ` ${NEXT}` : ""}</span>`;
   return w ? `<li><button class="sr-row h-meet h-workout" type="button" data-workout="${esc(String(w.id))}">${inner}</button></li>` : `<li class="sr-row">${inner}</li>`;
 }
@@ -438,12 +443,19 @@ function openWorkout(date, id) {
   const figs = figuresFor(w, k === "meditation" ? hr : null);
   const figHtml = figs.length ? `<dl class="h-figs h-figs-watch">${figs.map(([l, v, sm]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}${sm ? `<small>${esc(sm)}</small>` : ""}</dd></div>`).join("")}</dl>` : "";
   const from = Math.max(0, Math.floor((w.start_min ?? 0) - 3)), to = Math.min(1440, Math.ceil((w.start_min ?? 0) + (w.minutes ?? 0) + 3));
+  // A class Murmur recorded (v1.25): its sections from the trainer's words, each with the heart rate through it.
+  const secs = w.recorded?.sections?.length ? sectionStats(w.recorded.sections, hr) : [];
   let heart = "";
   if (hr) {
     const rest = state.wellness?.[date]?.resting_hr, { lo, hi } = heartScale(hr, rest);
-    heart = `<h3 class="h-sec">Heart rate</h3>${dayChart({ id: "w-hr", pts: hr, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to, shade: [w.start_min, w.start_min + (w.minutes ?? 0)],
-      label: `Heart rate through the ${titleOf(w).toLowerCase()}, ${Math.min(...hr.map((p) => p[1]))} to ${Math.max(...hr.map((p) => p[1]))} beats a minute` })}`;
+    heart = `<h3 class="h-sec">Heart rate</h3>${dayChart({ id: "w-hr", pts: hr, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to,
+      ...(secs.length ? { bands: secs.map((x) => [x.from, x.to]) } : { shade: [w.start_min, w.start_min + (w.minutes ?? 0)] }),
+      label: `Heart rate through the ${titleOf(w).toLowerCase()}, ${Math.min(...hr.map((p) => p[1]))} to ${Math.max(...hr.map((p) => p[1]))} beats a minute${secs.length ? `, in ${secs.length} sections` : ""}` })}
+      ${secs.length ? `<p class="h-gauge-note">Shaded in turn: the class's sections, numbered as below</p>` : ""}`;
   }
+  const sectionHtml = secs.length ? `<h3 class="h-sec">The class, section by section</h3><ol class="sr-list h-sections">${secs.map((x, i) => `<li class="sr-row"><span class="h-sec-n" aria-hidden="true">${i + 1}</span><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${clockOf(x.from)} to ${clockOf(x.to)} · ${esc(x.kind)}</div></div>
+    <span class="sr-row-end">${x.avg != null ? `${x.avg}<small> avg</small> · ${x.peak}<small> top</small>` : "—"}</span></li>`).join("")}</ol>
+    <p class="h-gauge-note">Sections picked out of the trainer's words, recorded on your phone by Murmur. Heart rate in beats a minute.</p>` : "";
   let temps = "";
   if (Array.isArray(w.temps) && w.temps.length > 1) {
     const vals = w.temps.map((p) => p[1]), lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
@@ -457,7 +469,7 @@ function openWorkout(date, id) {
     <dl class="h-figs h-zone-list">${zones.map(([l, m], i) => `<div data-z="${i + 1}"><dt><i></i>${esc(l)}</dt><dd>${m}<small> min</small></dd></div>`).join("")}</dl>` : "";
   const sub = [formatDate(date), spanText(w), w.ifit ? "with the watch" : ""].filter(Boolean).join(", ");
   showSheet(`${sheetHead(esc(titleOf(w)))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(sub)}</p>
-    ${figHtml}${routeSvg(w.route)}${heart}${temps}${zoneHtml}
+    ${figHtml}${routeSvg(w.route)}${heart}${sectionHtml}${temps}${zoneHtml}
     <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="w-close">Close</button></div>`);
   wireDayCharts(sheet);
   wireRouteMap(sheet, w.route);
