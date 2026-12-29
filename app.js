@@ -9,7 +9,7 @@ import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nigh
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
 import { HABITS, rewardsOf, weeksOf, daysText } from "./lib/habits.js";
-import { PHASE_DAYS, betterOf, loopUrl, nextPhase, phaseDays, phaseOf, playUrl, resultOf, videoFor } from "./lib/routine.js";
+import { PHASE_DAYS, betterOf, classWords, loopUrl, nextPhase, phaseDays, phaseOf, resultOf, videoFor } from "./lib/routine.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -861,7 +861,7 @@ function habitCard(h, first) {
   const pass = s.pass_used ? `Free pass used ${dayName(s.pass_used).toLowerCase() === "today" ? "today" : "on " + new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(s.pass_used + "T12:00:00Z"))}` : "Free pass ready";
   const asks = s.ask.slice(-3).map((d) => `<div class="h-hask"><p><b>${esc(d === addDays(t, -1) ? "Yesterday" : shortDate(d))}:</b> did you do it?</p><div class="h-hbtns">${habitBtn(h, d, "full", "Yes")}${habitBtn(h, d, "tiny", "Tiny")}${habitBtn(h, d, "miss", "No", "quiet")}</div></div>`).join("");
   const done = { full: "Done today", tiny: "Tiny version done today", pass: "Free pass used today", miss: "Missed today" }[s.today];
-  const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>${s.routine ? `<div class="h-stlinks"><a class="sr-btn sr-btn-quiet" href="#stretch">Open the stretches</a>${videoFor(s.routine, t) ? `<a class="sr-btn sr-btn-quiet" href="#stretch&video">Open today's video</a>` : ""}</div>` : ""}`
+  const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>${s.routine ? `<div class="h-stlinks"><a class="sr-btn sr-btn-quiet" href="#stretch">Open the stretches</a>${videoFor(s.routine, t) ? `<a class="sr-btn sr-btn-quiet" href="#stretch&video">Open today's class</a>` : ""}</div>` : ""}`
     : t < state.habits.start ? `<p class="h-gauge-note">Starts ${esc(shortDate(state.habits.start))}.</p>`
     : h.auto ? `<p class="h-gauge-note">Finish a session in the typing app's Daily tab and today ticks itself.</p>`
     : `${s.routine ? startStretches(first) : ""}<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first && !s.routine ? "primary" : "secondary", `${h.name} done today`)}${habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`)}</div>`;
@@ -914,23 +914,23 @@ function startStretches(first) {
   const g = goingNow(), n = phaseOf(stretchRoutine()).steps.length, on = g.step > 0 && g.step < n;
   const v = videoFor(stretchRoutine(), state.today), kind = first ? "primary" : "secondary";
   if (!v) return `<a class="sr-btn sr-btn-${kind} h-hstart" href="#stretch">${on ? `Carry on, stretch ${g.step + 1} of ${n}` : "Start the stretches"}</a>`;
-  return `<div class="h-stpick" role="group" aria-label="Your own routine or today's video">
+  return `<div class="h-stpick" role="group" aria-label="Your own routine or today's class">
     <div><b>My own routine</b><span>${esc(phaseOf(stretchRoutine()).name)}, ${on ? `stretch ${g.step + 1} of ${n}` : `${n} stretches`}</span><a class="sr-btn sr-btn-${kind}" href="#stretch" aria-label="${on ? "Carry on with" : "Start"} my own routine">${on ? "Carry on" : "Start"}</a></div>
-    <div><b>Today's video</b><span>${esc(v.title)}, ${v.minutes} min</span><a class="sr-btn sr-btn-${kind}" href="#stretch&video" aria-label="Play today's video">Play</a></div>
+    <div><b>Today's class</b><span>${esc(v.title)}${classWords(v) ? `<br>${esc(cap(classWords(v)))}` : ""}</span><a class="sr-btn sr-btn-${kind}" href="${esc(v.url)}" target="_blank" rel="noopener" data-class aria-label="Open today's class on Patreon">Open Patreon</a></div>
   </div><p class="h-gauge-note">Either one counts as a full day.</p>`;
 }
-// Today's follow-along (v1.24, #stretch&video): the whole video, then one Done, which saves a full day.
+// Today's class (v1.26, #stretch&video): a members' post, so it opens on Patreon and is never embedded. This screen waits
+// behind it with one Done, which saves a full day.
 const videoNow = () => (currentTab() === "stretch" && location.hash.split("&")[1] === "video" && stretchRoutine() ? videoFor(stretchRoutine(), state.today) : null);
 function videoView(v) {
   const done = habitScore(STRETCH).today === "full";
-  return `<div class="h-cook h-stretch" data-stretch="${stretchKey()}"><div class="h-cooktop"><a class="h-icbtn" href="#habits" aria-label="Stop stretching">${CLOSE_X}</a><h1>Today's video</h1><span></span></div><div class="h-cookprog" aria-hidden="true"></div><div class="h-cookmain">
-    <iframe class="h-stvid" src="${playUrl(v.id)}" title="Video: ${esc(v.title)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-    <div><h2 class="h-cookstep" id="st-name" tabindex="-1">${esc(v.title)}</h2><p class="h-stamount">${v.minutes} min · ${esc(v.source)}</p></div>
+  return `<div class="h-cook h-stretch" data-stretch="${stretchKey()}"><div class="h-cooktop"><a class="h-icbtn" href="#habits" aria-label="Stop stretching">${CLOSE_X}</a><h1>Today's class</h1><span></span></div><div class="h-cookprog" aria-hidden="true"></div><div class="h-cookmain">
+    <div><h2 class="h-cookstep" id="st-name" tabindex="-1">${esc(v.title)}</h2>${classWords(v) ? `<p class="h-stamount">${esc(cap(classWords(v)))}</p>` : ""}<p class="h-muted">${esc(v.source)}, on Patreon</p></div>
     <div class="h-stfeel"><p>Go gently, and leave out anything that hurts your back.</p></div>
-    <div class="h-stlinks"><a class="sr-btn sr-btn-quiet" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">Open in YouTube</a></div></div>
+    <a class="sr-btn sr-btn-secondary" href="${esc(v.url)}" target="_blank" rel="noopener">Open on Patreon</a></div>
     <div class="h-cookfoot h-stfoot"><a class="sr-btn sr-btn-secondary" href="#habits">Back to Habits</a><button type="button" class="sr-btn sr-btn-primary" id="st-video"${done ? " disabled" : ""}>${done ? "Today is ticked" : "Done"}</button></div></div>`;
 }
-/** A day done with the video is a full day, but not one of the phase's: the list of those days says which. */
+/** A day done with the class is a full day, but not one of the phase's: the list of those days says which. */
 const videoDay = (date, on) => { const r = state.routines?.stretching; if (r) r.video_days = [...(r.video_days ?? []).filter((d) => d !== date), ...(on ? [date] : [])]; };
 async function saveVideo(b) {
   const date = state.today; b.disabled = true; b.setAttribute("aria-busy", "true");
@@ -943,7 +943,7 @@ function phaseLine(s) {
   const r = s.routine, p = phaseOf(r), n = phaseDays(r, s.days), next = nextPhase(r, s.days);
   return `<div class="h-hdone h-hphase"><p class="h-hline"><b>${esc(p.name)}</b> · ${next ? `${daysText(n)} done` : `${n} of ${PHASE_DAYS} days`}</p><button type="button" class="sr-btn sr-btn-quiet" id="st-phase">See or change</button></div>${next ? `<div class="h-hask"><p>You've done ${n} days of ${esc(p.name.toLowerCase())}. Ready for the next one?</p><div class="h-hbtns"><button type="button" class="sr-btn sr-btn-secondary" data-phase="${next}">Move to ${esc(r.phases[next - 1].name.toLowerCase())}</button></div></div>` : ""}`;
 }
-const stretchKey = () => { const v = videoNow(); if (v) return `video-${v.id}`; const g = goingNow(); return g.step < phaseOf(stretchRoutine()).steps.length ? `${g.phase}-${g.step}` : ""; };
+const stretchKey = () => { const v = videoNow(); if (v) return `video-${v.url}`; const g = goingNow(); return g.step < phaseOf(stretchRoutine()).steps.length ? `${g.phase}-${g.step}` : ""; };
 const markWord = (m) => (m === "done" ? "Done" : m === "skip" ? "Not done" : "");
 function stretchView() {
   const v = videoNow(); if (v) return videoView(v);
@@ -968,7 +968,7 @@ function stretchView() {
 const stretchList = (steps, row) => `<ul class="sr-list h-stlist">${steps.map((s, i) => `<li class="sr-row">${row(s, i)}</li>`).join("")}</ul>`;
 async function saveStretches() {
   const g = goingNow(), got = resultOf(phaseOf(stretchRoutine()).steps, g.marks);
-  // His own routine after the video on the same day: still one full day, and now a day of the phase too.
+  // His own routine after the class on the same day: still one full day, and now a day of the phase too.
   const res = got === "full" && stretchRoutine().video_days?.includes(g.date) ? "full" : betterOf(habitScore(STRETCH).today, got);
   g.failed = null; if (!res) return;
   g.saving = true; render();
@@ -992,6 +992,8 @@ function wireStretches() {
     showSheet(`${sheetHead("Your stretches")}<p class="h-muted">${esc(r.source)}. Do at least ${PHASE_DAYS} days of a phase before the next one.</p>${r.phases.map((p, i) => `<section class="h-stphase"><div class="h-hdone"><b>${esc(p.name)} · ${esc(p.weeks.toLowerCase())}</b>${i + 1 === r.phase ? `<span>${TICK}You're here</span>` : `<button type="button" class="sr-btn sr-btn-secondary" data-phase="${i + 1}">Switch to this</button>`}</div><p class="h-muted">${p.steps.map((s) => esc(s.name)).join(", ")}</p></section>`).join("")}<button type="button" class="sr-btn sr-btn-secondary h-closefoot" id="sheet-close">Close</button>`);
     sheet.querySelectorAll("[data-phase]").forEach((b) => b.addEventListener("click", () => setPhase(Number(b.dataset.phase))));
   });
+  // The class opens on Patreon by the link itself; Health moves to its Done screen, ready for when he comes back.
+  $app.querySelector("[data-class]")?.addEventListener("click", () => { location.hash = "#stretch&video"; });
   if (!stretching()) return;
   if (videoNow()) { on("st-video", (e) => saveVideo(e.currentTarget)); return; }
   const g = goingNow(), n = phaseOf(stretchRoutine()).steps.length;
