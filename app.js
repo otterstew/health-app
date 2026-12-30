@@ -1,14 +1,14 @@
-// Health v1.27: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.30: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
 import { priorAverage, stressMinutes, watchSteps, restingOvernight, nightAxis, nightSpan, syncedText, lastSynced, weekIntensity, runs, extremes, clockOf, STAGES, nightRange, daySleep, RANGE_NIGHTS } from "./lib/watch.js";
 import { CARD_RANGES, cardFrom, facts, dayStats, hourly, stageShares, weekByDay } from "./lib/cards.js";
-import { figuresFor, heartOf, MAP_STYLES, mapView, pairActivities, sectionStats, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
+import { screenFigures, heartOf, MAP_STYLES, mapView, pairActivities, sectionStats, spanText, summaryLine, titleOf, zonesOf, kindOf as workoutKind } from "./lib/workouts-view.js";
 import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nightAfter, NIGHTS_NEEDED, settle, sitFigures, stripOf, swimAround, timesOf, zoneFloors, zoneMinutes } from "./lib/activities.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
-import { HABITS, rewardsOf, weeksOf, daysText } from "./lib/habits.js";
+import { HABITS, rewardsOf, weeksOf, daysText, habitsIn, startOf } from "./lib/habits.js";
 import { PHASE_DAYS, betterOf, classWords, loopUrl, nextPhase, phaseDays, phaseOf, resultOf, videoFor } from "./lib/routine.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
@@ -63,7 +63,7 @@ const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?
 
 function ringsPanel(day) {
   const r = ringsOn(day, day.date);
-  return `<section class="sr-panel h-card h-rings" data-card="rings" aria-label="Eat, move and still"><button type="button" class="h-open" data-card="rings" aria-label="Open eat, move and still">${NEXT}</button><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
+  return `<section class="sr-panel h-card h-rings" data-wash="teal" data-card="rings" aria-label="Eat, move and still"><button type="button" class="h-open" data-card="rings" aria-label="Open eat, move and still">${NEXT}</button><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
     `<a href="#${x.key === "eat" ? "food" : "moves"}" class="h-ringkey"><i style="background:var(--ring-${x.key})"></i><b>${x.label}</b><span ${x.over ? 'data-state="over"' : ""}>${esc(ringText(x))}</span></a>`).join("")}</div></div></section>`;
 }
 
@@ -83,48 +83,50 @@ function weekPanel(day) {
   return `<section class="sr-panel h-card" data-card="rings">${head("week", day.date === state.today ? "This week" : "That week", `${closed} ${closed === 1 ? "goal" : "goals"} closed`, "rings")}<nav class="h-week" aria-label="The week">${cells}</nav></section>`;
 }
 
-// Tightened look (v1.5 of Sunrise roll): one card head everywhere, an icon in a soft tint of its colour.
+// One card head everywhere: an icon in a soft tint of its colour, and the wash its panel takes (v2.0). The hues
+// only tell one panel from the next; they never say good or bad.
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const METRIC = {
-  week: ["--accent", '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
-  steps: ["--ring-move", '<path d="M8.5 3C10 3 11 4.8 11 7.2S10 11.5 8.5 11.5 6 9.6 6 7.2 7 3 8.5 3zM6.5 14h4v1.8a2 2 0 0 1-4 0zM15.5 7c1.5 0 2.5 1.8 2.5 4.2s-1 4.3-2.5 4.3-2.5-1.9-2.5-4.3S14 7 15.5 7zM13.5 18h4v.8a2 2 0 0 1-4 0z"/>'],
-  battery: ["--accent", '<rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 11v2M7 10.5v3M10.5 10.5v3"/>'],
-  stress: ["--ring-move", '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-4.5"/>'],
-  intensity: ["--ring-move", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
-  heart: ["--ring-still", '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'],
-  hrv: ["--accent", '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'],
-  night: ["--ring-move", '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'],
-  meetings: ["--ring-still", '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5M17.5 14a5.5 5.5 0 0 1 3 5"/>'],
-  asleep: ["--ring-still", '<path d="M11 19.5S4.5 15.4 4.5 10A3.9 3.9 0 0 1 11 7.6 3.9 3.9 0 0 1 17.5 10c0 5.4-6.5 9.5-6.5 9.5z"/><path d="M17 3h4l-4 4h4"/>'],
-  swim: ["--ring-move", '<path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="16.5" cy="7" r="2"/><path d="M6 13.5l4.5-4.5 4 3.5"/>'],
-  class: ["--ring-still", '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>'],
-  walk: ["--accent", '<circle cx="13" cy="4.5" r="1.8"/><path d="M9 21l3-6-2.5-3 1.5-5 3.5 3 3 1M12 15l3.5 6M11 7l-3.5 3.5"/>'],
-  meditation: ["--ring-still", '<circle cx="12" cy="5.5" r="2.3"/><path d="M12 10c-3 0-4 2.5-4.5 5.5M12 10c3 0 4 2.5 4.5 5.5M4 19.5c4-3 12-3 16 0"/>'],
-  stretch: ["--accent", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>'],
-  temp: ["--ring-move", '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>'],
-  zones: ["--ring-still", '<path d="M4 20v-6M9 20V9M14 20V5M19 20v-8"/>'],
-  settle: ["--ring-move", '<path d="M4 6c5 0 5 11 11 11h5"/><path d="M17 14l3 3-3 3"/>'],
-  list: ["--accent", '<path d="M4 7h16M4 12h16M4 17h10"/>'],
+  week: ["--teal", '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+  steps: ["--sand-ink", '<path d="M8.5 3C10 3 11 4.8 11 7.2S10 11.5 8.5 11.5 6 9.6 6 7.2 7 3 8.5 3zM6.5 14h4v1.8a2 2 0 0 1-4 0zM15.5 7c1.5 0 2.5 1.8 2.5 4.2s-1 4.3-2.5 4.3-2.5-1.9-2.5-4.3S14 7 15.5 7zM13.5 18h4v.8a2 2 0 0 1-4 0z"/>', "sand"],
+  battery: ["--teal", '<rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 11v2M7 10.5v3M10.5 10.5v3"/>', "teal"],
+  stress: ["--blue", '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-4.5"/>', "blue"],
+  intensity: ["--sand-ink", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', "sand"],
+  heart: ["--violet", '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>', "violet"],
+  hrv: ["--violet", '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>', "violet"],
+  night: ["--blue", '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>', "blue"],
+  meetings: ["--blue", '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5M17.5 14a5.5 5.5 0 0 1 3 5"/>'],
+  asleep: ["--violet", '<path d="M11 19.5S4.5 15.4 4.5 10A3.9 3.9 0 0 1 11 7.6 3.9 3.9 0 0 1 17.5 10c0 5.4-6.5 9.5-6.5 9.5z"/><path d="M17 3h4l-4 4h4"/>', "violet"],
+  swim: ["--blue", '<path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="16.5" cy="7" r="2"/><path d="M6 13.5l4.5-4.5 4 3.5"/>', "blue"],
+  class: ["--violet", '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>', "violet"],
+  walk: ["--sand-ink", '<circle cx="13" cy="4.5" r="1.8"/><path d="M9 21l3-6-2.5-3 1.5-5 3.5 3 3 1M12 15l3.5 6M11 7l-3.5 3.5"/>', "sand"],
+  meditation: ["--teal", '<circle cx="12" cy="5.5" r="2.3"/><path d="M12 10c-3 0-4 2.5-4.5 5.5M12 10c3 0 4 2.5 4.5 5.5M4 19.5c4-3 12-3 16 0"/>', "teal"],
+  stretch: ["--teal", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>'],
+  temp: ["--blue", '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>', "blue"],
+  zones: ["--violet", '<path d="M4 20v-6M9 20V9M14 20V5M19 20v-8"/>', "violet"],
+  settle: ["--blue", '<path d="M4 6c5 0 5 11 11 11h5"/><path d="M17 14l3 3-3 3"/>', "blue"],
+  list: ["--teal", '<path d="M4 7h16M4 12h16M4 17h10"/>'],
   // Recipes (v1.21)
-  add: ["--accent", '<path d="M12 5v14M5 12h14"/>'],
-  serving: ["--accent", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
-  ingredients: ["--ring-move", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'],
-  method: ["--ring-still", '<path d="M3 11h12v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM15 12h6"/><path d="M7 7c0-1 1-1 1-2M11 7c0-1 1-1 1-2"/>'],
-  timer: ["--ring-still", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'],
+  add: ["--teal", '<path d="M12 5v14M5 12h14"/>'],
+  serving: ["--teal", '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'],
+  ingredients: ["--blue", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'],
+  method: ["--sand-ink", '<path d="M3 11h12v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM15 12h6"/><path d="M7 7c0-1 1-1 1-2M11 7c0-1 1-1 1-2"/>'],
+  timer: ["--sand-ink", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', "sand"],
   // Habits (v1.22)
-  calligraphy: ["--ring-move", '<path d="M4 20c4-1 6-2 8-4l8-8a2.1 2.1 0 0 0-3-3l-8 8c-2 2-3 4-5 7zM14 7l3 3"/>'],
-  stretching: ["--accent", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>'],
-  typing: ["--ring-still", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'],
-  habits: ["--accent", '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/>'],
-  plate: ["--accent", '<path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/>'],
-  figures: ["--ring-still", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
+  calligraphy: ["--blue", '<path d="M4 20c4-1 6-2 8-4l8-8a2.1 2.1 0 0 0-3-3l-8 8c-2 2-3 4-5 7zM14 7l3 3"/>', "blue"],
+  stretching: ["--teal", '<circle cx="5.5" cy="8" r="2"/><path d="M3.5 19h17M6 12l4.5 3.5H20M8 11.5h6"/>', "teal"],
+  sketching: ["--sand-ink", '<path d="M4 11.5 12 5l8 6.5M6 10v9h12v-9M10 19v-5h4v5"/>', "sand"],
+  typing: ["--violet", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>', "violet"],
+  habits: ["--teal", '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/>'],
+  plate: ["--teal", '<path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/>'],
+  figures: ["--sand-ink", '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4.5-10-2 2-3 4.5-3 6.5-1-.8-1.8-2-2-3C6.8 10.5 6 12.6 6 15a6 6 0 0 0 6 6z"/>'],
 };
 // card names a card that opens (v1.14): the head ends in a chevron button, and a tap anywhere on the
 // card but its chart opens it too (wireCards).
 function head(key, title, meta = "", card = null) {
-  const [c, d] = METRIC[key];
+  const [c, d, wash] = METRIC[key];
   const open = card ? `<button type="button" class="h-open" data-card="${card}" aria-label="Open ${esc(title)}">${NEXT}</button>` : "";
-  return `<div class="sr-panel-head h-head"><span class="h-title"><i class="h-ic" style="--c:var(${c})">${ic(d)}</i>${title}</span><span class="h-headend">${meta ? `<span class="h-muted">${meta}</span>` : ""}${open}</span></div>`;
+  return `<div class="sr-panel-head h-head"${wash ? ` data-wash="${wash}"` : ""}><span class="h-title"><i class="h-ic" style="--c:var(${c})">${ic(d)}</i>${title}</span><span class="h-headend">${meta ? `<span class="h-muted">${meta}</span>` : ""}${open}</span></div>`;
 }
 const GEAR = ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
 const PREV = ic('<path d="M15 5l-7 7 7 7"/>'), NEXT = ic('<path d="M9 5l7 7-7 7"/>');
@@ -416,68 +418,80 @@ function activityRow(name, sub, minutes, w) {
   const inner = `<div class="sr-row-main">${esc(name)}<div class="sr-row-sub">${esc(line)}</div></div><span class="sr-row-end">${minutes ?? "—"} min${w ? ` ${NEXT}` : ""}</span>`;
   return w ? `<li><button class="sr-row h-meet h-workout" type="button" data-workout="${esc(String(w.id))}">${inner}</button></li>` : `<li class="sr-row">${inner}</li>`;
 }
-// The route on a real map (v1.14): satellite or street map tiles under the line, north up.
-function mapStyle() { const k = store.getItem("health-map"); return MAP_STYLES[k] ? k : "satellite"; }
-function routeSvg(route, style = mapStyle()) {
-  const W = 326, H = 220, m = mapView(route, W, H), st = MAP_STYLES[style];
+// The route on a real map (v1.14): the street map made pale (v2.0), or satellite, north up.
+function mapStyle() { const k = store.getItem("health-map"); return MAP_STYLES[k] ? k : "map"; }
+function routePicture(route, style = mapStyle()) {
+  const [W, H, clear] = mac.matches ? [560, 620, {}] : [390, 318, { head: 64, foot: 80, fill: 0.86 }], m = mapView(route, W, H, clear), st = MAP_STYLES[style];
   if (!m) return "";
-  const line = m.pts.map((p) => p.join(",")).join(" "), [sx, sy] = m.pts[0], [ex, ey] = m.pts.at(-1);
+  const line = m.pts.map((p) => p.join(",")).join(" "), [sx, sy] = m.pts[0], [ex, ey] = m.pts.at(-1), box = `viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"`;
   const tiles = m.tiles.map((t) => `<image href="${esc(st.url(m.z, t.x, t.y))}" x="${t.left}" y="${t.top}" width="${t.size + 0.5}" height="${t.size + 0.5}" preserveAspectRatio="none"></image>`).join("");
-  const pick = Object.entries(MAP_STYLES).map(([k, v]) => `<button type="button" class="h-map-pick" data-map="${k}" aria-pressed="${k === style}">${esc(v.name)}</button>`).join("");
-  return `<figure class="h-route" data-style="${style}"><div class="h-map-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The route on a ${esc(st.name.toLowerCase())}, about ${m.metres} metres across, north up">
-    <g class="h-map-tiles">${tiles}</g><polyline class="h-route-halo" points="${line}"></polyline><polyline class="h-route-line" points="${line}"></polyline>
-    <circle class="h-route-end" cx="${ex}" cy="${ey}" r="7"></circle><circle class="h-route-start" cx="${sx}" cy="${sy}" r="5"></circle></svg>
-    <div class="h-map-picks" role="group" aria-label="Map style">${pick}</div><small class="h-map-credit">${esc(st.credit)}</small></div>
-    <figcaption class="h-gauge-note">About ${m.metres} m across · filled dot: start, ring: finish</figcaption></figure>`;
+  const other = Object.keys(MAP_STYLES).find((k) => k !== style);
+  return `<div class="h-act-pic" data-pic="map" data-style="${style}"><svg class="h-map-tiles" data-style="${style}" ${box} aria-hidden="true">${tiles}</svg>
+    <svg ${box} role="img" aria-label="The route on a ${style === "map" ? "street map" : "satellite picture"}, about ${m.metres} metres across, north up"><polyline class="h-route-halo" points="${line}"></polyline><polyline class="h-route-line" points="${line}"></polyline>
+    <circle class="h-route-end" cx="${ex}" cy="${ey}" r="8"></circle><circle class="h-route-start" cx="${sx}" cy="${sy}" r="8"></circle></svg></div>
+    <button type="button" class="h-act-b" id="act-map" data-map="${other}" aria-label="Show the ${MAP_STYLES[other].name.toLowerCase()} instead">${LAYERS}</button><small class="h-map-credit">${esc(st.credit)}</small>`;
 }
-function wireRouteMap(root, route) {
-  root.querySelectorAll(".h-route [data-map]").forEach((b) => b.addEventListener("click", () => {
-    store.setItem("health-map", b.dataset.map);
-    const fig = root.querySelector(".h-route"), tmp = document.createElement("div");
-    tmp.innerHTML = routeSvg(route, b.dataset.map);
-    fig.replaceWith(tmp.firstElementChild);
-    wireRouteMap(root, route);
-    root.querySelector(`.h-route [data-map="${b.dataset.map}"]`)?.focus();
-  }));
+const LAYERS = ic('<path d="M12 3.5 21 8.5l-9 5-9-5zM3 13.5l9 5 9-5"/>');
+// No route and no photo: the heart rate is the picture. It reads out under a finger like every day chart.
+function heartPicture(w, hr) {
+  const W = mac.matches ? 560 : 390, H = mac.matches ? 380 : 210, vs = hr.map((p) => p[1]), lo = Math.min(...vs) - 25, hi = Math.max(...vs) + 6;
+  const from = hr[0][0], to = hr.at(-1)[0], x = (m) => ((m - from) / Math.max(0.1, to - from)) * W, y = (v) => H - ((v - lo) / (hi - lo)) * H;
+  const line = hr.map(([m, v]) => `${x(m).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return `<div class="h-act-pic" data-pic="heart"><svg class="h-daychart" id="a-pic" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate through the ${esc(titleOf(w).toLowerCase())}, ${Math.min(...vs)} to ${Math.max(...vs)} beats a minute" data-pts="${esc(JSON.stringify(hr))}" data-unit="bpm" data-l="0" data-w="${W}" data-from="${from}" data-to="${to}">
+    <polygon class="h-area" points="0,${H} ${line} ${W},${H}"></polygon><polyline class="h-line" points="${line}"></polyline><line class="h-cursor" x1="0" x2="0" y1="0" y2="${H}" hidden></line></svg></div>`;
 }
+const workoutAt = () => { const [, date, id] = location.hash.slice(1).split("&"); return { date, id, w: (state.workouts?.[date] ?? []).find((x) => String(x.id) === id) ?? null }; };
+// An activity is its own page, so the phone's Back closes it and returns to where you were (v2.0; a sheet before).
+let actFrom = null;
 function openWorkout(date, id) {
-  const w = (state.workouts?.[date] ?? []).find((x) => String(x.id) === String(id));
-  if (!w) return;
-  const k = workoutKind(w.type), hr = heartOf(w, state.detail?.[date]?.hr);
-  const figs = figuresFor(w, k === "meditation" ? hr : null);
-  const figHtml = figs.length ? `<dl class="h-figs h-figs-watch">${figs.map(([l, v, sm]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}${sm ? `<small>${esc(sm)}</small>` : ""}</dd></div>`).join("")}</dl>` : "";
+  if (!(state.workouts?.[date] ?? []).some((x) => String(x.id) === String(id))) return;
+  actFrom = { top: window.scrollY };
+  location.hash = `#activity&${date}&${id}`;
+}
+function activityView() {
+  const { date, w } = workoutAt(), back = `<button type="button" class="h-act-b" id="act-back" aria-label="Back">${PREV}</button>`;
+  if (!w) return `<article class="h-act"><div class="h-act-side"><div class="h-act-pic" data-pic="none"></div>${back}</div><div class="h-act-body">${state.loading ? `<div class="sr-skel" style="height:200px"></div>` : `<h1 tabindex="-1">Not found</h1><p class="h-act-when">This activity isn't among the last 90 days from your watch.</p>`}</div></article>`;
+  const k = workoutKind(w.type, w.name), hr = heartOf(w, state.detail?.[date]?.hr), day = state.days.find((d) => d.date === date);
+  // The Journal line it goes with has his words and the place.
+  const line = day?.activities[pairActivities(day.activities, state.workouts?.[date] ?? []).indexOf(w)] ?? null;
   const from = Math.max(0, Math.floor((w.start_min ?? 0) - 3)), to = Math.min(1440, Math.ceil((w.start_min ?? 0) + (w.minutes ?? 0) + 3));
   // A class Murmur recorded (v1.25): its sections from the trainer's words, each with the heart rate through it.
   const secs = w.recorded?.sections?.length ? sectionStats(w.recorded.sections, hr) : [];
-  let heart = "";
-  if (hr) {
+  const outside = ["swim", "walk", "run", "ride"].includes(k), photo = outside ? day?.photos.map((p) => state.photos[p]).find(Boolean) : null;
+  const map = routePicture(w.route), pic = map || (photo ? `<div class="h-act-pic" data-pic="photo"><img src="${esc(photo)}" alt="That morning's photo, ${esc(formatDate(date))}"></div>` : hr && !secs.length ? heartPicture(w, hr) : `<div class="h-act-pic" data-pic="none"></div>`);
+  const heartIsPic = pic.includes('data-pic="heart"'), sec = (title, html, meta = "") => `<section class="h-act-sec"><h2>${title}${meta ? `<span>${meta}</span>` : ""}</h2>${html}</section>`;
+  const { large, more } = screenFigures(w, k === "meditation" ? hr : null), small = (s) => (s ? `<small>${esc(s)}</small>` : "");
+  const top = w.figures?.max_hr ?? (hr ? Math.max(...hr.map((p) => p[1])) : null);
+  let out = large.length ? `<dl class="h-act-figs">${large.map(([l, v, s]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}${small(s)}</dd></div>`).join("")}</dl>` : "";
+  if (hr && !heartIsPic) {
     const rest = state.wellness?.[date]?.resting_hr, { lo, hi } = heartScale(hr, rest);
-    heart = `<h3 class="h-sec">Heart rate</h3>${dayChart({ id: "w-hr", pts: hr, lo, hi, ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to,
-      ...(secs.length ? { bands: secs.map((x) => [x.from, x.to]) } : { shade: [w.start_min, w.start_min + (w.minutes ?? 0)] }),
-      label: `Heart rate through the ${titleOf(w).toLowerCase()}, ${Math.min(...hr.map((p) => p[1]))} to ${Math.max(...hr.map((p) => p[1]))} beats a minute${secs.length ? `, in ${secs.length} sections` : ""}` })}
-      ${secs.length ? `<p class="h-gauge-note">Shaded in turn: the class's sections, numbered as below</p>` : ""}`;
+    out += sec("Heart rate", dayChart({ id: "w-hr", pts: hr, lo, hi, kind: secs.length ? "line" : "area", ref: rest, refLabel: rest != null ? `${rest}` : null, unit: "bpm", from, to, bands: secs.map((x) => [x.from, x.to]),
+      label: `Heart rate through the ${titleOf(w).toLowerCase()}, ${Math.min(...hr.map((p) => p[1]))} to ${Math.max(...hr.map((p) => p[1]))} beats a minute${secs.length ? `, in ${secs.length} sections` : ""}` })
+      + (secs.length ? `<p class="h-gauge-note">Shaded in turn: the class's sections, numbered as below</p>` : ""), top != null ? `highest ${top}` : "");
   }
-  const sectionHtml = secs.length ? `<h3 class="h-sec">The class, section by section</h3><ol class="sr-list h-sections">${secs.map((x, i) => `<li class="sr-row"><span class="h-sec-n" aria-hidden="true">${i + 1}</span><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${clockOf(x.from)} to ${clockOf(x.to)} · ${esc(x.kind)}</div></div>
+  if (secs.length) out += sec("The class, section by section", `<ol class="sr-list h-sections">${secs.map((x, i) => `<li class="sr-row"><span class="h-sec-n" aria-hidden="true">${i + 1}</span><div class="sr-row-main">${esc(x.name)}<div class="sr-row-sub">${clockOf(x.from)} to ${clockOf(x.to)} · ${esc(x.kind)}</div></div>
     <span class="sr-row-end">${x.avg != null ? `${x.avg}<small> avg</small> · ${x.peak}<small> top</small>` : "—"}</span></li>`).join("")}</ol>
-    <p class="h-gauge-note">Sections picked out of the trainer's words, recorded on your phone by Murmur. Heart rate in beats a minute.</p>` : "";
-  let temps = "";
+    <p class="h-gauge-note">Sections picked out of the trainer's words, recorded on your phone by Murmur. Heart rate in beats a minute.</p>`);
   if (Array.isArray(w.temps) && w.temps.length > 1) {
     const vals = w.temps.map((p) => p[1]), lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
-    temps = `<h3 class="h-sec">${k === "swim" ? "Temperature at the watch" : "Temperature"}</h3>${dayChart({ id: "w-temp", pts: w.temps, lo, hi, unit: "°C", from, to,
-      label: `Temperature at the watch, ${Math.min(...vals)} to ${Math.max(...vals)} degrees` })}
-      ${k === "swim" ? `<p class="h-gauge-note">The watch sits on your wrist, so it reads warm at first and settles towards the water's temperature.</p>` : ""}`;
+    out += sec(k === "swim" ? "Temperature at the watch" : "Temperature", dayChart({ id: "w-temp", pts: w.temps, lo, hi, unit: "°C", from, to, label: `Temperature at the watch, ${Math.min(...vals)} to ${Math.max(...vals)} degrees` })
+      + (k === "swim" ? `<p class="h-gauge-note">The watch sits on your wrist, so it reads warm at first and settles towards the water's temperature.</p>` : ""), `lowest ${Math.min(...vals)}°`);
   }
   // His own zones (Moves), from the readings; Garmin's only where there are none.
   const mine = zoneMinutes(hr, maxHr()), zones = mine ? null : zonesOf(w);
-  const zoneHtml = mine ? `<h3 class="h-sec">Time in each heart rate zone</h3>${zoneBlock(mine, maxHr())}` : zones ? `<h3 class="h-sec">Time in each heart rate zone</h3><div class="h-zones" role="img" aria-label="${esc(zones.map(([l, m]) => `${l} ${m} min`).join(", "))}">${zones.map(([l, m, sh], i) => sh ? `<i data-z="${i + 1}" style="flex:${sh}"></i>` : "").join("")}</div>
-    <dl class="h-figs h-zone-list">${zones.map(([l, m], i) => `<div data-z="${i + 1}"><dt><i></i>${esc(l)}</dt><dd>${m}<small> min</small></dd></div>`).join("")}</dl>` : "";
-  const sub = [formatDate(date), spanText(w), w.ifit ? "with the watch" : ""].filter(Boolean).join(", ");
-  showSheet(`${sheetHead(esc(titleOf(w)))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(sub)}</p>
-    ${figHtml}${routeSvg(w.route)}${heart}${sectionHtml}${temps}${zoneHtml}
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="w-close">Close</button></div>`);
-  wireDayCharts(sheet);
-  wireRouteMap(sheet, w.route);
-  sheet.querySelector("#w-close").addEventListener("click", closeSheet);
+  if (mine && (k !== "meditation" || mine.slice(1).some((m) => m >= 0.5))) out += sec("Time in each heart rate zone", zoneBlock(mine, maxHr()));
+  else if (zones && !mine) out += sec("Time in each heart rate zone", `<div class="h-zones" role="img" aria-label="${esc(zones.map(([l, m]) => `${l} ${m} min`).join(", "))}">${zones.map(([, , sh], i) => sh ? `<i data-z="${i + 1}" style="flex:${sh}"></i>` : "").join("")}</div>
+    <dl class="h-figs h-zone-list">${zones.map(([l, m], i) => `<div data-z="${i + 1}"><dt><i></i>${esc(l)}</dt><dd>${m}<small> min</small></dd></div>`).join("")}</dl>`);
+  if (more.length) out += sec("More from the watch", `<dl class="h-act-more">${more.map(([l, v, s]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}${small(s)}</dd></div>`).join("")}</dl>`);
+  const when = [formatDate(date), spanText(w)].filter(Boolean).join(", ") + (line?.place ? ` · ${line.place}` : w.ifit ? " · with the watch" : "");
+  return `<article class="h-act"><div class="h-act-side">${pic}${back}</div><div class="h-act-body"><h1 tabindex="-1">${esc(titleOf(w))}</h1><p class="h-act-when">${esc(when)}</p>${heartIsPic ? `<p class="h-readout" data-for="a-pic" aria-live="polite"></p>` : ""}${line?.felt ? `<p class="h-act-felt">“${esc(line.felt)}”</p>` : ""}${out}</div></article>`;
+}
+function wireActivity() {
+  const on = currentTab() === "activity";
+  document.body.classList.toggle("h-onact", on);
+  if (!on) return;
+  document.getElementById("act-back").addEventListener("click", () => { if (actFrom) history.back(); else location.hash = "#moves"; });
+  document.getElementById("act-map")?.addEventListener("click", (e) => { store.setItem("health-map", e.currentTarget.dataset.map); render(); document.getElementById("act-map")?.focus({ preventScroll: true }); });
 }
 
 function openMeeting(date, id, picked = null) {
@@ -848,7 +862,7 @@ function todayStub() {
   return { date: state.today, journal_id: null, morning: null, photos: [], activities: [], meditation: null, sleep: null, stress: null, felt: null };
 }
 
-// --- Habits (v1.22): calligraphy, stretching and touch typing ---
+// --- Habits (v1.22): calligraphy, stretching, touch typing and a daily sketch (v1.31) ---
 // Shown only when the server sends `habits`: {start, day, habits: {key: score}}, straight from the database's habit_scores(),
 // which the Daily habits morning message reads too. His answers are the only thing saved.
 const habitScore = (h) => { const s = state.habits.habits[h.key]; return { ...s, next_task: s.next, ...rewardsOf(h, s), today: s.days[state.today] ?? null, routine: state.routines?.[h.key] ?? null }; };
@@ -857,19 +871,19 @@ const STATE_WORDS = { full: "done", tiny: "tiny version", pass: "free pass", mis
 const habitBtn = (h, date, result, words, kind = "secondary", label = "") => `<button type="button" class="sr-btn sr-btn-${kind}" data-habit="${h.key}" data-on="${date}" data-result="${result}"${label ? ` aria-label="${esc(label)}"` : ""}>${words}</button>`;
 
 function habitWeeks(h, s) {
-  const rows = weeksOf(s.days, state.habits.start, state.today);
+  const rows = weeksOf(s.days, startOf(h, state.habits), state.today);
   const mark = { full: TICK, tiny: "tiny", pass: "pass", miss: ic('<path d="M7 7l10 10M17 7L7 17"/>'), ask: "?" };
   return `<div class="h-hweeks" role="group" aria-label="${h.name}, the last ${rows.length === 1 ? "week" : rows.length + " weeks"}"><div class="h-hrow" aria-hidden="true">${"MTWTFSS".split("").map((l) => `<b>${l}</b>`).join("")}</div>${rows.map((w) => `<div class="h-hrow">${w.map((d) => `<i ${d.state ? `data-s="${d.state}" role="img" aria-label="${esc(formatDate(d.date))}: ${STATE_WORDS[d.state]}"` : 'aria-hidden="true"'}>${mark[d.state] ?? ""}</i>`).join("")}</div>`).join("")}</div>`;
 }
 function habitCard(h, first) {
   const s = habitScore(h), t = state.today;
   const pass = s.pass_used ? `Free pass used ${dayName(s.pass_used).toLowerCase() === "today" ? "today" : "on " + new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(s.pass_used + "T12:00:00Z"))}` : "Free pass ready";
-  const asks = s.ask.slice(-3).map((d) => `<div class="h-hask"><p><b>${esc(d === addDays(t, -1) ? "Yesterday" : shortDate(d))}:</b> did you do it?</p><div class="h-hbtns">${habitBtn(h, d, "full", "Yes")}${habitBtn(h, d, "tiny", "Tiny")}${habitBtn(h, d, "miss", "No", "quiet")}</div></div>`).join("");
+  const asks = s.ask.slice(-3).map((d) => `<div class="h-hask"><p><b>${esc(d === addDays(t, -1) ? "Yesterday" : shortDate(d))}:</b> did you do it?</p><div class="h-hbtns">${habitBtn(h, d, "full", "Yes")}${h.tiny ? habitBtn(h, d, "tiny", "Tiny") : ""}${habitBtn(h, d, "miss", "No", "quiet")}</div></div>`).join("");
   const done = { full: "Done today", tiny: "Tiny version done today", pass: "Free pass used today", miss: "Missed today" }[s.today];
   const act = done ? `<div class="h-hdone"><span>${s.today === "miss" || s.today === "pass" ? "" : TICK}${done}</span>${s.auto.includes(t) ? "" : habitBtn(h, t, "", "Undo", "quiet", `Undo ${h.name} today`)}</div>${s.routine ? `<div class="h-stlinks"><a class="sr-btn sr-btn-quiet" href="#stretch">Open the stretches</a>${videoFor(s.routine, t) ? `<a class="sr-btn sr-btn-quiet" href="#stretch&video">Open today's class</a>` : ""}</div>` : ""}`
-    : t < state.habits.start ? `<p class="h-gauge-note">Starts ${esc(shortDate(state.habits.start))}.</p>`
+    : t < startOf(h, state.habits) ? `<p class="h-gauge-note">Starts ${esc(shortDate(startOf(h, state.habits)))}.</p>`
     : h.auto ? `<p class="h-gauge-note">Finish a session in the typing app's Daily tab and today ticks itself.</p>`
-    : `${s.routine ? startStretches(first) : ""}<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first && !s.routine ? "primary" : "secondary", `${h.name} done today`)}${habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`)}</div>`;
+    : `${s.routine ? startStretches(first) : ""}<div class="h-hbtns">${habitBtn(h, t, "full", "Done", first && !s.routine ? "primary" : "secondary", `${h.name} done today`)}${h.tiny ? habitBtn(h, t, "tiny", h.tiny, "secondary", `${h.name}, tiny version: ${h.tiny}`) : ""}</div>`;
   const pts = h.points ? `<p class="h-hline">${s.level ? `Level <b>${esc(s.level)}</b> · ` : ""}<b>${s.points}</b> ${s.points === 1 ? "point" : "points"}</p>` : "";
   const task = s.next_task && !done ? `<p class="h-hline">Today: <b>${esc(s.next_task)}</b></p>` : "";
   const last = h.rewards?.at(-1).day;
@@ -877,16 +891,16 @@ function habitCard(h, first) {
   return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${s.routine ? phaseLine(s) : ""}${asks}${act}${habitWeeks(h, s)}${rewards}</section>`;
 }
 function habitsView() {
-  const first = HABITS.find((h) => !h.auto && !habitScore(h).today);
-  return `<header class="sr-appbar"><h1>Habits</h1></header><div class="h-body h-habits">${HABITS.map((h) => habitCard(h, h === first)).join("")}</div>`;
+  const list = habitsIn(state.habits), first = list.find((h) => !h.auto && state.today >= startOf(h, state.habits) && !habitScore(h).today);
+  return `<header class="sr-appbar"><h1>Habits</h1></header><div class="h-body h-habits">${list.map((h) => habitCard(h, h === first)).join("")}</div>`;
 }
 function habitsToday(day) {
   if (!state.habits || day.date !== state.today || state.today < state.habits.start) return "";
-  const all = HABITS.map((h) => [h, habitScore(h)]), n = all.filter(([, s]) => s.today === "full" || s.today === "tiny").length;
+  const all = habitsIn(state.habits).filter((h) => state.today >= startOf(h, state.habits)).map((h) => [h, habitScore(h)]), n = all.filter(([, s]) => s.today === "full" || s.today === "tiny").length;
   return `<section class="sr-panel h-htoday" aria-label="Habits">${head("habits", "Habits", `${n} of ${all.length} done`)}<ul class="sr-list">${all.map(([h, s]) => {
     const done = s.today === "full" || s.today === "tiny";
     const end = done ? `<span class="h-htick" role="img" aria-label="Done">${TICK}</span>` : s.today ? `<span class="h-muted">${cap(STATE_WORDS[s.today])}</span>` : h.auto ? `<span class="h-muted">Ticks itself</span>` : habitBtn(h, state.today, "full", "Done", "secondary", `${h.name} done today`);
-    return `<li class="sr-row"><a class="sr-row-main" href="${s.routine && !s.today && !videoFor(s.routine, state.today) ? "#stretch" : "#habits"}"><b>${h.name}</b><div class="sr-row-sub">${h.goal} · ${daysText(s.streak)} in a row</div></a>${end}</li>`;
+    return `<li class="sr-row"><a class="sr-row-main" href="${s.routine && !s.today && !videoFor(s.routine, state.today) ? "#stretch" : "#habits"}"><b>${h.name}</b><div class="sr-row-sub">${h.goal ? `${h.goal} · ` : ""}${daysText(s.streak)} in a row</div></a>${end}</li>`;
   }).join("")}</ul></section>`;
 }
 function wireHabits() {
@@ -1049,7 +1063,7 @@ function moveCard({ key, name }, shown) {
 function overlayChart({ id, now, before, from, to, lo, hi, grid, ticks, shade, label, high = 200 }) {
   const W = mac.matches ? 760 : 326, H = mac.matches ? high : Math.round(high * 0.8), L = 30, B = 18;
   const x = (t) => L + ((t - from) / (to - from)) * (W - L - 2), y = (v) => (H - B) - ((v - lo) / (hi - lo)) * (H - B - 6);
-  const line = (pts, c) => runs(pts ?? [], 5).filter((r) => r.length > 1).map((r) => `<polyline class="h-line ${c}" points="${r.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("");
+  const line = (pts, c) => runs((pts ?? []).filter(([t]) => t >= from && t <= to), 5).filter((r) => r.length > 1).map((r) => `<polyline class="h-line ${c}" points="${r.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"></polyline>`).join("");
   return `<svg class="h-chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${shade ? `<rect class="h-span" x="${x(shade.from).toFixed(1)}" y="0" width="${(x(shade.to) - x(shade.from)).toFixed(1)}" height="${H - B}"></rect><text class="h-axis" x="${((x(shade.from) + x(shade.to)) / 2).toFixed(1)}" y="11" text-anchor="middle">${esc(shade.name)}</text>` : ""}
     ${grid.map((v) => `<line class="h-grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"></line><text class="h-axis" x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}<line class="h-base" x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}"></line>
     ${line(before, "h-line-prev")}${line(now, "")}${ticks.map(([t, s], i) => `<text class="h-axis" x="${x(t).toFixed(1)}" y="${H - 3}" text-anchor="${i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}">${esc(s)}</text>`).join("")}</svg>`;
@@ -1259,7 +1273,7 @@ function foodView() {
       ${items.length ? `<ul class="sr-list">${items.map(row).join("")}</ul>` : ""}<button type="button" class="h-meal-add" data-addmeal="${m.id}">+ Add to ${m.label.toLowerCase()}</button></section>`; }).join("");
   const notice = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
     : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>` : "";
-  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body h-split"><div class="h-side">${top}${search}<a class="sr-panel h-toRecipes" href="#recipes"><span class="h-title"><i class="h-ic" style="--c:var(--ring-still)">${ic(METRIC.method[1])}</i>Recipes</span>${NEXT}</a>${notice}</div><div class="h-main">${meals}</div></div>`;
+  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body h-split"><div class="h-side">${top}${search}<a class="sr-panel h-toRecipes" href="#recipes"><span class="h-title"><i class="h-ic" style="--c:var(--sand-ink)">${ic(METRIC.method[1])}</i>Recipes</span>${NEXT}</a>${notice}</div><div class="h-main">${meals}</div></div>`;
 }
 
 // The sheet, in food modes. Reuses #sheet; the camera is stopped whenever it closes.
@@ -2371,11 +2385,12 @@ function render() {
   rollDay();
   const tab = (currentTab() === "habits" && !state.habits) || (currentTab() === "stretch" && !stretching()) ? "today" : currentTab();
   document.querySelector('[data-tab="habits"]').hidden = !state.habits;
-  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (["recipes", "cook"].includes(tab) ? "food" : tab === "stretch" ? "habits" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".sr-tab").forEach((a) => a.dataset.tab === (["recipes", "cook"].includes(tab) ? "food" : tab === "activity" ? "moves" : tab === "stretch" ? "habits" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
   // Something else finishing loading mustn't start his video again.
   if (tab === "stretch" && stretchKey() && $app.querySelector(".h-stretch")?.dataset.stretch === stretchKey()) return;
   $app.innerHTML = tab === "moves" ? movesView()
+    : tab === "activity" ? activityView()
     : tab === "habits" ? habitsView()
     : tab === "stretch" ? stretchView()
     : tab === "food" ? foodView()
@@ -2387,6 +2402,7 @@ function render() {
   wireFood();
   wireRecipes();
   wireMoves();
+  wireActivity();
   wireHabits();
   wireStretches();
   wireTrends();
@@ -2437,7 +2453,7 @@ function render() {
 
 add.addEventListener("click", () => (["food", "recipes"].includes(currentTab()) ? openAdd() : openSheet()));
 scrim.addEventListener("click", closeSheet);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!sheet.hidden) closeSheet(); else document.getElementById("act-back")?.click(); });
 document.addEventListener("keydown", (e) => {
   if (sheet.hidden && e.target === document.body && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
     state.index = Math.max(0, Math.min(state.days.length - 1, state.index + (e.key === "ArrowLeft" ? 1 : -1))); render();
@@ -2458,7 +2474,10 @@ window.addEventListener("hashchange", (e) => { if (!sheet.hidden) { addMeal = nu
   if (/#stretch(&video)?$|#(recipes|cook)&/.test(e.newURL)) setTimeout(() => window.scrollTo(0, 0));
   const opened = /#moves&/.test(e.newURL), left = /#moves&/.test(e.oldURL);
   if (opened && !left) moves.top = window.scrollY;
+  const act = /#activity&/.test(e.newURL), actLeft = /#activity&/.test(e.oldURL);
   render();
+  if (act) { window.scrollTo(0, 0); $app.querySelector("h1")?.focus({ preventScroll: true }); return; }
+  if (actLeft) { window.scrollTo(0, actFrom?.top ?? 0); actFrom = null; return; }
   if (!mac.matches && opened) window.scrollTo(0, 0); else if (!mac.matches && left && /#moves$/.test(e.newURL)) window.scrollTo(0, moves.top); });
 
 // The page checks for a new version every time it comes to the front, and reloads once

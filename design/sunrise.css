@@ -1,73 +1,74 @@
-/* sunrise-design:start v1.2.1 */
-/* Sunrise roll — the health tracker's design language. Tokens first, then components (.sr-*). */
+/* sunrise-design:start v2.0 */
+/* The family look (Open Brain's cool colours, softer panels) on Health. Tokens first, then components (.sr-*). */
 :root{
-  --bg:#f2f1ec; --surface:#ffffff; --surface-2:#e7e8e1; --line:#dcddd5; --edge:#7f857a;
-  --ink:#1f2421; --ink-2:#505a53; --ink-3:#636c65;
-  --accent:#2e6b47; --on-accent:#ffffff; --accent-soft:#dde9e0;
-  --ok:#1f7a46; --warn:#8a5300; --fail:#b3261e;
-  --ok-soft:#e2f2e8; --warn-soft:#f8ecd9; --fail-soft:#fbe3e1;
-  --ring-eat:#2e7d4f; --ring-move:#1f6fb2; --ring-still:#b8581c; --ring-track:#e7e8e1;
-  --photo-ink:#ffffff; --photo-scrim:rgba(12,16,14,.55);
-  --dawn:linear-gradient(180deg,#2d3557 0%,#7d5a7e 34%,#e99a74 55%,#f6c98f 62%,#3e5f78 63%,#24384d 100%);
-  --font-display:"Gloock",Georgia,serif;
-  --font-ui:"Onest",system-ui,sans-serif;
+  color-scheme:light dark; /* the page's Colours choice sets data-theme; without one it follows the device */
+  --bg:light-dark(#f0f3f3,#0f171b); --side:light-dark(#dfe7e7,#0a1114); --panel:light-dark(#ffffff,#1a282e);
+  --surface:var(--panel); --surface-2:light-dark(#e3eaea,#26373e); --line:light-dark(#d3dcdd,#2f4149); --edge:light-dark(#728189,#7f9399);
+  --ink:light-dark(#13202a,#e2ebeb); --ink-2:light-dark(#46545c,#a9b8ba); --ink-3:light-dark(#55636b,#9cacaf);
+  --accent:light-dark(#0e6b6a,#4fc1b8); --on-accent:light-dark(#ffffff,#0a1114); --accent-soft:light-dark(#d6e7e6,#21403f);
+  --ok:light-dark(#146c3d,#4fcf86); --warn:light-dark(#8a4b00,#f0b35c); --fail:light-dark(#b3261e,#f2897f);
+  --ok-soft:light-dark(#dcefe4,#1a382a); --warn-soft:light-dark(#f7ead4,#3a2f1a); --fail-soft:light-dark(#fbe3e1,#3d2322);
+  /* The family's hues: they tell one panel from the next and carry no meaning. */
+  --teal:light-dark(#0e6b6a,#4fc1b8); --blue:light-dark(#2563d9,#6ea0ff); --violet:light-dark(#6a3fd0,#a98bff);
+  --mark:var(--accent); --mark-soft:var(--accent-soft); /* a chart's line and its fill: the panel's own hue where it has a wash */
+  --sand:light-dark(#c99a1e,#d9b04a); --sand-ink:light-dark(#7d5c00,#d9b04a);
+  --ring-eat:light-dark(#146c3d,#4fcf86); --ring-move:light-dark(#2563d9,#6ea0ff); --ring-still:light-dark(#b34d08,#ff9d4d);
+  --ring-track:light-dark(rgb(19 32 42 / .11),rgb(226 235 235 / .14));
+  --route:light-dark(#dd5a2b,#ff8a5c); --map:light-dark(#e8edec,#18262c); --map-btn:light-dark(#2b3a43,#e2ebeb); --on-map-btn:light-dark(#ffffff,#13202a);
+  --photo-ink:#ffffff; --photo-scrim:rgba(12,18,22,.6);
+  --dawn:linear-gradient(180deg,#5b7fa6 0%,#f0b98a 40%,#f9dcae 58%,#7f97a0 59%,#4c7590 100%);
+  --font-ui:"Instrument Sans",system-ui,sans-serif;
+  --font-display:"Literata",Georgia,serif; /* a recipe's name only */
   --t-xs:12px; --t-sm:14px; --t-md:16px; --t-lg:19px; --t-xl:24px; --t-2xl:30px; --t-hero:36px;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
-  --r-sm:8px; --r-md:16px; --r-lg:28px; --r-pill:999px;
+  --r-xs:8px; --r-sm:12px; --r-md:18px; --r-lg:28px; --r-pill:999px;
+  --pad-y:18px; --pad-x:20px; /* inside a panel */
   --tap:44px; --dur:180ms; --ease:cubic-bezier(.2,.7,.2,1);
-  color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#131715; --surface:#1c211e; --surface-2:#29302b; --line:#333b36; --edge:#7c8a80;
-  --ink:#e9efeb; --ink-2:#b0bdb4; --ink-3:#a1ada5;
-  --accent:#8cc9a2; --on-accent:#131715; --accent-soft:#233a2c;
-  --ok:#6fd39a; --warn:#e8b25a; --fail:#f2897f;
-  --ok-soft:#1d3327; --warn-soft:#3a2c17; --fail-soft:#3d1f1d;
-  --ring-eat:#4fa872; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#29302b; color-scheme:dark;}}
-[data-theme="dark"]{
-  --bg:#131715; --surface:#1c211e; --surface-2:#29302b; --line:#333b36; --edge:#7c8a80;
-  --ink:#e9efeb; --ink-2:#b0bdb4; --ink-3:#a1ada5;
-  --accent:#8cc9a2; --on-accent:#131715; --accent-soft:#233a2c;
-  --ok:#6fd39a; --warn:#e8b25a; --fail:#f2897f;
-  --ok-soft:#1d3327; --warn-soft:#3a2c17; --fail-soft:#3d1f1d;
-  --ring-eat:#4fa872; --ring-move:#4b93d8; --ring-still:#d98a1c; --ring-track:#29302b; color-scheme:dark;}
+[data-theme="light"]{color-scheme:light} [data-theme="dark"]{color-scheme:dark}
 @media (prefers-reduced-motion:reduce){:root{--dur:0ms}}
 
 .sr-body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--t-md)/1.45 var(--font-ui);font-variant-numeric:tabular-nums}
-.sr-display{font-family:var(--font-display);font-weight:400;line-height:1.08}
+.sr-display{font-family:var(--font-ui);font-weight:700;letter-spacing:-.015em;line-height:1.12}
 :where(.sr-body) :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
 
 /* App bar (on plain pages; the day page uses the photo hero instead) */
 .sr-appbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s4);min-height:56px}
-.sr-appbar h1{font:400 var(--t-xl)/1.1 var(--font-display);margin:0}
+.sr-appbar h1{font:700 var(--t-2xl)/1.1 var(--font-ui);letter-spacing:-.02em;margin:0}
 
 /* Photo hero: the day's sunrise photo, edge to edge */
 .sr-hero{position:relative;min-height:300px;border-radius:0 0 var(--r-lg) var(--r-lg);overflow:hidden;background:var(--dawn) center/cover;color:var(--photo-ink)}
 .sr-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.sr-hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,rgba(10,5,8,.7))}
+.sr-hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,rgba(8,14,18,.7))}
 .sr-hero-text{position:absolute;left:var(--s4);right:var(--s4);bottom:var(--s5);z-index:1}
 .sr-hero-date{font-size:var(--t-sm);opacity:.92}
-.sr-hero-title{font:400 var(--t-hero)/1.05 var(--font-display);margin:var(--s1) 0 var(--s2);text-shadow:0 1px 8px rgba(0,0,0,.35)}
+.sr-hero-title{font:700 var(--t-hero)/1.05 var(--font-ui);margin:var(--s1) 0 var(--s2);text-shadow:0 1px 8px rgba(0,0,0,.35)}
 .sr-hero-empty{display:grid;place-items:center;background:var(--surface-2);color:var(--ink-2);min-height:220px}
 
 /* Place chip (on a photo) and quiet chips (choices) */
-.sr-place{display:inline-flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s3);border-radius:var(--r-pill);background:var(--photo-scrim);backdrop-filter:blur(6px);color:var(--photo-ink);font-size:var(--t-sm);border:0}
+.sr-place{display:inline-flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s3);border-radius:var(--r-sm);background:var(--photo-scrim);backdrop-filter:blur(6px);color:var(--photo-ink);font-size:var(--t-sm);border:0}
 .sr-place[data-state="guess"]::after{content:"· is that right?";opacity:.85}
 .sr-seg{display:inline-flex;background:var(--surface-2);border-radius:var(--r-md);padding:var(--s1);gap:var(--s1)}
-.sr-seg button{min-height:36px;padding:0 var(--s4);border:0;border-radius:12px;background:transparent;color:var(--ink-2);font:600 var(--t-sm) var(--font-ui);cursor:pointer}
+.sr-seg button{min-height:36px;padding:0 var(--s4);border:0;border-radius:14px;background:transparent;color:var(--ink-2);font:600 var(--t-sm) var(--font-ui);cursor:pointer}
 .sr-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}
 
-/* Panels and stat tiles: flat, no borders */
-.sr-panel{background:var(--surface);border-radius:var(--r-md);padding:var(--s4)}
+/* Panels and stat tiles: flat, no borders, 28px corners. A panel may carry a light wash of one hue
+   (its head says which, data-wash); --surface and the tracks inside follow it. */
+.sr-panel{background:var(--surface);border-radius:var(--r-lg);padding:var(--pad-y) var(--pad-x)}
+.sr-panel:is([data-wash],:has(> .sr-panel-head[data-wash])){--surface-2:var(--ring-track);--line:light-dark(rgb(19 32 42 / .13),rgb(226 235 235 / .16));--accent-soft:light-dark(color-mix(in oklab,var(--teal) 16%,var(--surface)),color-mix(in oklab,var(--teal) 26%,var(--surface)));--mark-soft:color-mix(in oklab,var(--mark) 18%,var(--surface))}
+.sr-panel:is([data-wash="teal"],:has(> [data-wash="teal"])){--surface:light-dark(color-mix(in oklab,var(--teal) 17%,var(--panel)),color-mix(in oklab,var(--teal) 15%,var(--panel)))}
+.sr-panel:is([data-wash="blue"],:has(> [data-wash="blue"])){--mark:var(--blue);--surface:light-dark(color-mix(in oklab,var(--blue) 10%,var(--panel)),color-mix(in oklab,var(--blue) 15%,var(--panel)))}
+.sr-panel:is([data-wash="violet"],:has(> [data-wash="violet"])){--mark:var(--violet);--surface:light-dark(color-mix(in oklab,var(--violet) 10%,var(--panel)),color-mix(in oklab,var(--violet) 15%,var(--panel)))}
+.sr-panel:is([data-wash="sand"],:has(> [data-wash="sand"])){--surface:light-dark(color-mix(in oklab,var(--sand) 15%,var(--panel)),color-mix(in oklab,var(--sand) 14%,var(--panel)))}
 .sr-panel-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--s3);font-weight:600}
 .sr-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
-.sr-stat{background:var(--surface);border-radius:var(--r-md);padding:var(--s3)}
+.sr-stat{background:var(--surface);border-radius:var(--r-md);padding:var(--s3) var(--s4)}
 .sr-stat-value{font-size:var(--t-xl);font-weight:700}
 .sr-stat-value small{font-size:var(--t-sm);font-weight:400;color:var(--ink-2)}
 .sr-stat-label{font-size:var(--t-xs);color:var(--ink-2)}
 
-/* The felt line: words from the Journal, in the display face */
-.sr-felt{font:400 var(--t-lg)/1.3 var(--font-display);margin:0}
+/* The felt line: his words, from the Journal */
+.sr-felt{font:500 var(--t-lg)/1.35 var(--font-ui);margin:0}
 .sr-felt cite{display:block;font:400 var(--t-xs) var(--font-ui);color:var(--ink-2);font-style:normal;margin-top:var(--s1)}
 
 /* Photo roll: the week's mornings */
@@ -82,8 +83,8 @@
 .sr-meter[data-state="over"] > span{background:var(--warn)}
 
 /* Lists */
-.sr-list{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:var(--r-md)}
-.sr-row{display:flex;align-items:center;gap:var(--s3);min-height:56px;padding:var(--s2) var(--s4)}
+.sr-list{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:var(--r-lg)}
+.sr-row{display:flex;align-items:center;gap:var(--s3);min-height:56px;padding:var(--s2) var(--pad-x)}
 .sr-row + .sr-row{border-top:1px solid var(--line)}
 .sr-row-main{flex:1;min-width:0}
 .sr-row-sub{font-size:var(--t-sm);color:var(--ink-2)}
@@ -103,7 +104,7 @@
 .sr-btn[aria-busy="true"]{color:transparent;position:relative}
 .sr-btn[aria-busy="true"]::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid var(--on-accent);border-right-color:transparent;animation:sr-spin .8s linear infinite}
 @keyframes sr-spin{to{transform:rotate(1turn)}}
-.sr-fab{position:fixed;right:var(--s4);bottom:calc(76px + var(--s4) + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
+.sr-fab{position:fixed;right:var(--s4);bottom:calc(76px + var(--s4) + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:20px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
 
 /* Fields */
 .sr-field{display:grid;gap:var(--s1);margin-bottom:var(--s4)}
@@ -135,8 +136,8 @@
 @keyframes sr-shine{to{background-position:-200% 0}}
 
 /* Sheet (bottom on phone, side panel from 900px) */
-.sr-scrim{position:fixed;inset:0;z-index:20;background:rgba(15,8,11,.45)}
-.sr-sheet{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--s3) var(--s4) var(--s8)}
+.sr-scrim{position:fixed;inset:0;z-index:20;background:rgba(8,14,18,.5)}
+.sr-sheet{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--s3) var(--pad-x) var(--s8)}
 .sr-sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto var(--s4)}
 @media (min-width:900px){.sr-sheet{left:auto;top:0;width:420px;max-height:none;border-radius:var(--r-lg) 0 0 var(--r-lg)}}
 
