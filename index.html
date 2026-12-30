@@ -71,18 +71,12 @@
 .h-figs [data-state="over"] dd{color:var(--warn)}
 .h-foodacts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
 .h-foodacts .sr-btn-primary,.h-foodacts a{grid-column:1/-1}
-.h-est,.h-esthead{display:grid;grid-template-columns:auto minmax(0,1fr) 72px 48px;gap:var(--s2);align-items:center}
-.h-est{margin-bottom:var(--s2)} .h-est .sr-input{width:100%;min-width:0;box-sizing:border-box}
-.h-est[data-off] .sr-input,.h-est[data-off] .h-estk{opacity:.45}
-.h-esthead{font-size:var(--t-xs);color:var(--ink-2);margin-bottom:var(--s1)}
-.h-estk,.h-esthead span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .h-mealhead{display:flex;justify-content:space-between;font-weight:600;margin:0 var(--s1) var(--s2)}
 .h-mealhead span+span{color:var(--ink-2);font-weight:400}
 .h-x{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border:0;background:none;color:var(--ink-2);font-size:var(--t-lg);border-radius:50%;cursor:pointer;text-decoration:none}
 .h-x:hover{background:var(--accent-soft);color:var(--accent)}
 .sr-row[data-planned] .sr-row-main{color:var(--ink-2)}
 .sr-row[data-planned] .sr-row-end{color:var(--ink-2)}
-.h-ate{flex:none;min-height:var(--tap);padding:0 var(--s3);font-size:var(--t-sm)}
 .h-addportion{padding-left:0;padding-right:0;margin:0 0 var(--s3);font-size:var(--t-sm)}
 .h-rowbtn{all:unset;display:flex;flex:1;min-width:0;cursor:pointer;min-height:var(--tap);align-items:center}
 .h-rowbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
@@ -164,6 +158,8 @@ a.sr-btn{text-decoration:none}
 .h-spark{display:block;width:72px;height:28px;overflow:visible}
 .h-spark .h-line{stroke-width:1.5}
 .h-span{fill:var(--mark-soft)}
+.h-rise{fill:var(--mark);opacity:.14} .h-rise-bar{fill:var(--mark)}
+.h-rise-tag{display:inline-block;margin-right:var(--s2);padding:2px var(--s2);border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:var(--t-xs);font-weight:600;vertical-align:middle}
 /* A recorded class's sections (v1.25): bands in turn over the heart rate, numbered like the list under it. */
 .h-band[data-odd="0"]{fill:var(--accent-soft)} .h-band[data-odd="1"]{fill:var(--surface-2)} .h-band-n{font-size:9px}
 .h-sections .sr-row{gap:var(--s3)} .h-sec-n{flex:none;width:22px;height:22px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:var(--t-xs);display:grid;place-items:center;font-variant-numeric:tabular-nums}
@@ -226,27 +222,14 @@ a.sr-btn{text-decoration:none}
 .h-week b{font-size:var(--t-sm);color:var(--ink)}
 .h-week a[aria-current="date"]{background:var(--accent-soft)} .h-week a[aria-current="date"] b{color:var(--accent)}
 .h-week svg{width:100%;max-width:40px;height:auto}
-.h-sum{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:end;text-align:center;gap:var(--s1)}
-.h-sum>*{display:grid;color:var(--ink);text-decoration:none}
-.h-sum b{font-size:var(--t-xl);font-weight:700} .h-sum small{font-size:var(--t-xs);color:var(--ink-2)}
-.h-sum a b{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
-.h-op{color:var(--ink-3);font-size:var(--t-lg);padding-bottom:var(--s4)}
-.h-sum-left b{color:var(--accent);font-size:var(--t-2xl)} .h-sum-left[data-state="over"] b{color:var(--warn)}
-.h-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);margin-top:var(--s4);font-size:var(--t-xs);color:var(--ink-2)}
-.h-macros b{display:block;color:var(--ink);font-size:var(--t-sm);margin-bottom:var(--s1)}
-.h-macros [data-state="over"] b{color:var(--warn)}
 .h-search{display:flex;align-items:center;gap:var(--s2);background:var(--surface);border-radius:20px;padding:var(--s2) var(--s2) var(--s2) var(--s1);min-height:52px}
-.h-search-go{flex:1;min-height:var(--tap);text-align:left;border:0;background:none;padding:0 var(--s4);color:var(--ink-2);font:400 var(--t-md) var(--font-ui);cursor:pointer;border-radius:var(--r-sm)}
 .h-ico{flex:none;width:var(--tap);height:var(--tap);border:0;border-radius:14px;background:var(--surface-2);color:var(--ink);display:grid;place-items:center;cursor:pointer}
 .h-search-in{background:var(--surface-2);padding:0 var(--s4);margin-bottom:var(--s3)}
 .h-search-in input{flex:1;min-width:0;border:0;background:none;font:400 var(--t-md) var(--font-ui);color:var(--ink);min-height:var(--tap);outline:none}
 .h-search-in:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 .sr-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.h-meal{background:var(--surface);border-radius:var(--r-lg);overflow:hidden}
 .h-meal-h{display:flex;justify-content:space-between;padding:var(--s4) var(--pad-x) var(--s2);font-weight:600}
 .h-meal-h span+span{color:var(--ink-2);font-weight:400}
-.h-meal .sr-list{border-radius:0;background:none}
-.h-meal-add{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:0 var(--pad-x);min-height:52px;color:var(--accent);font:600 var(--t-sm) var(--font-ui);cursor:pointer}
 .h-plus{flex:none;width:var(--tap);height:var(--tap);border-radius:14px;border:0;background:var(--accent-soft);color:var(--accent);font:700 var(--t-xl)/1 var(--font-ui);display:grid;place-items:center;cursor:pointer}
 .h-plus:disabled{background:var(--ok-soft);color:var(--ok);font-size:var(--t-lg)}
 .h-ways{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);margin:0 0 var(--s4)}
@@ -341,12 +324,9 @@ p.h-sum{display:block;text-align:left}
 @media (max-width:600px){.h-movedetail .h-figs-watch:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Recipes and cooking (v1.21). */
 .h-ways3{grid-template-columns:repeat(3,1fr);margin:0}
-.h-toRecipes{display:flex;align-items:center;justify-content:space-between;min-height:var(--tap);box-sizing:border-box;padding-block:var(--s2);color:var(--ink);font-weight:600;text-decoration:none} .h-toRecipes>svg,.h-chev{color:var(--ink-3)}
+.h-chev{color:var(--ink-3)}
 .h-recipe{gap:var(--s3);padding-block:var(--s1)} .h-recipe b{font-weight:600}
 .h-dish{position:relative;flex:none;width:52px;height:52px;border-radius:var(--r-sm);overflow:hidden;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)} .h-dish img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.h-recipebar{align-items:center;padding-inline:var(--s1)} .h-recipename{font:400 var(--t-hero)/1.1 var(--font-display);letter-spacing:-.015em;padding:0 var(--s1);overflow-wrap:anywhere}
-.h-go{display:grid;grid-template-columns:2fr 1fr;gap:var(--s3)} .h-go>:only-child{grid-column:1/-1}
-.h-recipecols{display:grid;gap:var(--s3)}
 .h-serv{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s2)}
 .h-ings{list-style:none;margin:0;padding:0} .h-ings li{border-top:1px solid var(--line)} .h-serv+.h-ings li:first-child{border-top:1px solid var(--line)} .h-ings li:first-child{border-top:0}
 .h-ings button,.h-ings-step li{display:grid;width:100%;gap:var(--s2);align-items:center;min-height:var(--tap);padding:var(--s2) 0;box-sizing:border-box}
@@ -387,6 +367,38 @@ p.h-sum{display:block;text-align:left}
 .h-stfeel{color:var(--ink-2)} .h-stfeel b{color:var(--ink);font-weight:600} .h-stfeel ul{margin:var(--s1) 0 0;padding-left:var(--s5)} .h-stfeel p{margin:var(--s2) 0 0} .h-stlinks{display:flex;gap:var(--s2);margin-left:calc(-1 * var(--s3))} .h-stfoot{grid-template-columns:1fr 1fr}
 .h-stgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer} .h-stgo b{font-weight:600} .h-stphase{margin-top:var(--s4)} .h-stphase .h-hdone{margin:0} .h-stphase p{margin:var(--s1) 0 0}
 /* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
+/* Food (v1.32): one number, what he's had, and one place to add more. No boxes. */
+.h-food{gap:var(--s3)} .h-kcal{display:block;width:100%;padding:var(--s2) var(--s1);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--r-md)}
+.h-kcal b{display:block;font-size:76px;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums} .h-kcal>span{display:block;font-size:var(--t-lg);margin-top:2px} .h-kcal .sr-meter{margin:var(--s4) 0 var(--s2)} .h-kcal small{font-size:var(--t-sm);color:var(--ink-2)} .h-kcal[data-state="over"]>b,.h-kcal[data-state="over"]>span{color:var(--warn)}
+.h-had{list-style:none;margin:0;padding:0} .h-had>li>button{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);width:100%;min-height:56px;padding:var(--s2) var(--s1);border:0;border-radius:var(--r-sm);background:none;color:inherit;font:400 var(--t-md)/1.35 var(--font-ui);text-align:left;cursor:pointer}
+.h-had-what{min-width:0;overflow-wrap:anywhere} .h-had small{display:block;font-size:var(--t-sm);color:var(--ink-2)} .h-had b{font-variant-numeric:tabular-nums} .h-had [data-planned] b{font-weight:400;color:var(--ink-2)}
+.h-had [data-off] .h-had-what>span{text-decoration:line-through;color:var(--ink-2)} .h-none{margin:var(--s2) var(--s1)}
+.h-foodlinks{display:flex;flex-wrap:wrap;justify-content:space-between;margin:0 calc(-1 * var(--s2))} .h-foodlinks .sr-btn{padding-inline:var(--s3)}
+.h-ask{position:fixed;z-index:5;left:max(var(--s4),calc(50vw - 240px + var(--s4)));right:max(var(--s4),calc(50vw - 240px + var(--s4)));bottom:calc(72px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;align-items:flex-end;gap:var(--s2);padding:var(--s2) var(--s2) var(--s2) var(--s4);background:var(--panel);border-radius:22px;outline:1px solid var(--line)}
+.h-ask:focus-within{outline:3px solid var(--accent)} .h-ask textarea{flex:1;min-width:0;max-height:140px;box-sizing:border-box;padding:10px 0;border:0;outline:none;resize:none;background:none;color:var(--ink);font:400 var(--t-md)/1.5 var(--font-ui)} .h-ask textarea::placeholder{color:var(--ink-2);opacity:1}
+.h-ask button{flex:none;width:var(--tap);height:var(--tap);border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
+@media (max-width:1199px){.h-onfood .sr-fab{display:none}}
+/* A guess, from words or a photo, to check before it's added. */
+.h-guesstop[data-photo]{position:relative;margin:calc(-1 * var(--s8)) calc(-1 * var(--pad-x)) 0;height:270px} .h-guesstop img{width:100%;height:100%;object-fit:cover;display:block;-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent)}
+.h-big .h-guesstop[data-photo] .h-sheethead{position:absolute;inset:0 0 auto;margin:0;padding:var(--s4) var(--pad-x);background:none} .h-guesstop[data-photo] h2{opacity:0} .h-guesstop[data-photo] .h-sheetx{background:var(--map-btn);color:var(--on-map-btn)}
+.h-guesstop:not([data-photo]) h2{font-size:var(--t-md);font-weight:600;color:var(--ink-2)}
+.h-said{margin:0 0 var(--s4);font-size:var(--t-xl);line-height:1.3;font-weight:600;letter-spacing:-.015em;overflow-wrap:anywhere} .h-guesswait{display:grid;gap:var(--s4);padding:var(--s4) 0}
+.h-guessedit{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:0 var(--s3);padding:0 var(--s1) var(--s3)} .h-guessedit .sr-btn{grid-column:1/-1}
+.h-guesssum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s3);margin:var(--s4) 0 var(--s1);font-size:var(--t-lg)} .h-guesssum span{font-size:var(--t-md);color:var(--ink-2)} .h-guesssum [data-state="over"]{color:var(--warn)}
+.h-guessmeal{display:flex;align-items:center;gap:var(--s3);margin:var(--s4) 0} .h-guessmeal .sr-select{flex:1} .h-guessgo{width:100%;min-height:52px}
+/* A recipe (v1.32): the picture, a big serif name, then plain lines. No boxes. */
+.h-rectop{position:relative;min-height:calc(var(--tap) + 2 * var(--s4) + env(safe-area-inset-top))} .h-recpic{height:300px;overflow:hidden} .h-recpic img{width:100%;height:100%;object-fit:cover;display:block}
+#r-back{left:var(--s4)} #r-edit{right:var(--s4)} .h-rectop:not(:has(.h-recpic)) .h-act-b{background:none;color:var(--ink)}
+.h-recbody{padding:var(--s5) var(--s5) var(--s8)} .h-rectop:not(:has(.h-recpic))+.h-recbody{padding-top:0} .h-rec h2{font-size:var(--t-lg);margin:var(--s8) 0 var(--s2)}
+.h-recipename{font:400 var(--t-hero)/1.1 var(--font-display);letter-spacing:-.015em;margin:0 0 var(--s4);overflow-wrap:anywhere}
+.h-kv{margin:0} .h-kv>div{display:grid;grid-template-columns:96px minmax(0,1fr);padding:var(--s1) 0} .h-kv dt{font-weight:600} .h-kv dd{margin:0;overflow-wrap:anywhere} .h-kv small{display:block;font-size:var(--t-sm);color:var(--ink-2)} .h-kv a{color:inherit;text-underline-offset:4px}
+.h-recgo{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s5)} .h-recgo .sr-btn{min-height:48px} .h-rec .h-ings li,.h-rec .h-ings li:first-child{border:0} .h-rec .h-method li{font-family:var(--font-display);line-height:1.55} .h-rec .h-method li,.h-rec .h-method li:first-child{border:0} .h-rec .h-method li::before{font-family:var(--font-ui)}
+@media (max-width:1199px){.h-onrecipe .sr-fab{display:none}}
+@media (min-width:1200px){
+  .h-food{max-width:680px;padding-bottom:var(--s10)} .h-ask{position:sticky;left:auto;right:auto;bottom:var(--s5)}
+  .h-rec{padding-top:var(--s8)} .h-recpic{height:360px;border-radius:var(--r-lg)} .h-recbody{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:var(--s10);padding-inline:0} .h-recbody>section>h2{margin-top:var(--s2)}
+  .h-rectop:not(:has(.h-recpic)) #r-back{left:calc(-1 * var(--s3))} .h-rectop:not(:has(.h-recpic)) #r-edit{right:0}
+}
 @media (min-width:1200px){
   .h-page{max-width:none;margin:0 0 0 200px;padding:0 max(var(--s8),calc((100vw - 1380px)/2)) var(--s10)}
   .sr-tabs{right:auto;top:0;width:200px;box-sizing:border-box;flex-direction:column;justify-content:flex-start;gap:var(--s1);padding:var(--s8) var(--s3) var(--s4);background:var(--side)}
@@ -416,7 +428,7 @@ p.h-sum{display:block;text-align:left}
   .h-habits{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
   .h-htoday .sr-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))} .h-htoday .sr-row+.sr-row{border-top:0}
   .h-trends{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .h-recipebar{padding-inline:0} .h-recipecols{gap:var(--s4)} .h-go{grid-template-columns:200px 120px} .h-go>:only-child{grid-column:auto}
+  
   .h-cooking .h-page{margin:0 auto;padding:0;max-width:720px}
 }
 /* A smaller laptop window: movement and the blend each take the full width, so their heads don't squeeze. */

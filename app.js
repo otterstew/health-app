@@ -1,4 +1,4 @@
-// Health v1.30: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.32: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
@@ -320,7 +320,7 @@ function dayTicks(from, to) {
 }
 // from/to narrow it to part of the day (a meeting's drill-down, v1.12); shade marks a span (the meeting) and
 // pins marks moments on the line.
-function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, bands = [], pins = [], tall = false, wide = tall ? 540 : 390, high = tall ? 220 : 176 }) {
+function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, from = 0, to = 1440, shade, bands = [], rises = [], pins = [], tall = false, wide = tall ? 540 : 390, high = tall ? 220 : 176 }) {
   const onMac = mac.matches, DW = onMac ? wide : 326;
   const span = to - from, DH = onMac ? high : tall ? 160 : DH0; // tall: in an opened card
   const x = (m) => DL + ((m - from) / span) * (DW - DL), y = (v) => (DH - DB) - ((v - lo) / (hi - lo)) * (DH - DB - 4);
@@ -341,9 +341,11 @@ function dayChart({ id, pts, lo, hi, kind = "line", ref, refLabel, unit, label, 
     const x0 = x(Math.max(from, a)), x1 = x(Math.min(to, b));
     return x1 - x0 < 1 ? "" : `<rect class="h-band" data-odd="${i % 2}" x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="${DH - DB}"></rect>${x1 - x0 >= 10 ? `<text class="h-axis h-band-n" x="${((x0 + x1) / 2).toFixed(1)}" y="10" text-anchor="middle">${i + 1}</text>` : ""}`;
   }).join("");
+  // Sustained rises in a meeting (v1.28): a bar along the top over each, so the stretch stands out without colouring it as bad.
+  const riseMarks = rises.map(([a, b]) => { const x0 = x(Math.max(from, a)), x1 = x(Math.min(to, b)); return x1 - x0 < 1 ? "" : `<rect class="h-rise" x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="${DH - DB}"></rect><rect class="h-rise-bar" x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="4" rx="2"></rect>`; }).join("");
   const pinMarks = pins.filter((p) => p[1] != null).map(([m, v]) => `<circle class="h-pin" cx="${x(m).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4"></circle>`).join("");
   return `<svg class="h-chart h-daychart" id="${id}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="${esc(label)}" data-pts="${esc(JSON.stringify(pts))}" data-unit="${esc(unit)}" data-l="${DL}" data-w="${DW}" data-from="${from}" data-to="${to}">
-    ${shadeRect}${bandMarks}<line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}${pinMarks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
+    ${shadeRect}${bandMarks}${riseMarks}<line class="h-base" x1="${DL}" x2="${DW}" y1="${DH - DB}" y2="${DH - DB}"></line>${yl}${refLine}${marks}${pinMarks}<line class="h-cursor" x1="0" x2="0" y1="0" y2="${DH - DB}" hidden></line>${xl}</svg>
     <p class="h-readout" data-for="${id}" aria-live="polite"></p>`;
 }
 
@@ -379,9 +381,14 @@ const heartScale = (pts, rest) => {
 };
 // With no readings, say why (Stew, 30 Dec 2026): the watch had only synced to Garmin up to an earlier time.
 function meetingText(m, got) {
+  if (m.rises?.length) return `${riseCount(m)} · up to ${m.peak[1]} bpm`;
   if (m.peak != null) return `Up to ${m.peak[1]} bpm at ${clockOf(m.peak[0])}, average ${m.avg}`;
   return waitingOnWatch(m, got) ? `Watch synced only to ${clockOf(got.hr_until)}` : "No readings from the watch";
 }
+// Sustained rises (Stew, 30 Dec 2026): 10 or more over his usual daytime for 6 minutes or more, worked out by the server.
+const riseCount = (m) => m.rises.length === 1 ? `Raised ${clockOf(m.rises[0].from)} to ${clockOf(m.rises[0].to)}` : `Raised ${m.rises.length} times`;
+const riseList = (m) => m.rises.map((r) => `<li class="sr-row"><div class="sr-row-main">${clockOf(r.from)} to ${clockOf(r.to)}<div class="sr-row-sub">${r.to - r.from} minutes, up to ${r.peak[1]} at ${clockOf(r.peak[0])}</div></div>
+  <button type="button" class="sr-btn sr-btn-quiet h-rise-note" data-at="${r.peak[0]}">Note this</button></li>`).join("");
 const waitingOnWatch = (m, got) => got?.hr_until != null && m.from > got.hr_until;
 // What a meeting is compared with: his usual daytime heart rate, else (an older server, or too few days) resting.
 const meetingRef = (got) => got.usual_day != null ? { bpm: got.usual_day, name: "usual daytime" } : { bpm: got.resting ?? null, name: "resting" };
@@ -404,7 +411,7 @@ function meetingsPanel(day) {
     const n = got.moments.filter((x) => x.event_id === m.id).length;
     return `<li><button class="sr-row h-meet" type="button" data-meeting="${esc(m.id)}">
       <div class="sr-row-main">${esc(m.title)}<div class="sr-row-sub">${clockOf(m.from)} to ${clockOf(m.to)} · ${esc(meetingText(m, got))}${n ? ` · ${n} note${n > 1 ? "s" : ""}` : ""}</div></div>
-      <span class="sr-row-end">${spark(m, base.bpm)}</span></button></li>`;
+      <span class="sr-row-end">${m.rises?.length ? `<span class="h-rise-tag">Raised</span>` : ""}${spark(m, base.bpm)}</span></button></li>`;
   }).join("");
   return `<section class="sr-panel" aria-label="Meetings and your heart rate">${head("meetings", "Meetings", base.bpm != null ? `${base.name} ${base.bpm} bpm` : "work calendar")}
     <ul class="sr-list h-meets">${rows}</ul>${!got.has_hr ? `<p class="h-gauge-note">No heart rate from the watch for this day yet. Open Garmin Connect on your phone to sync the watch; Health picks it up within about 3 hours.</p>`
@@ -502,15 +509,17 @@ function openMeeting(date, id, picked = null) {
   let chart = `<p class="h-gauge-note">${waitingOnWatch(m, got) ? `The watch has only synced to Garmin up to ${clockOf(got.hr_until)}. Open Garmin Connect on your phone to sync it, then come back.` : "No heart rate from the watch for this meeting."}</p>`;
   if (m.pts.length) {
     const { lo, hi } = heartScale(m.pts, base.bpm);
-    chart = dayChart({ id: "m-hr", pts: m.pts, lo, hi, ref: base.bpm, refLabel: base.bpm != null ? `${base.bpm}` : null, unit: "bpm", from, to, shade: [m.from, m.to],
+    chart = dayChart({ id: "m-hr", pts: m.pts, lo, hi, ref: base.bpm, refLabel: base.bpm != null ? `${base.bpm}` : null, unit: "bpm", from, to, shade: [m.from, m.to], rises: (m.rises ?? []).map((r) => [r.from, r.to]),
       pins: moments.map((x) => [x.minute, x.bpm]), label: `Heart rate from ${clockOf(from)} to ${clockOf(to)}${m.peak ? `, highest ${m.peak[1]} at ${clockOf(m.peak[0])}` : ""}` })
-      + `<p class="h-gauge-note">Shaded: the meeting${base.bpm != null ? ` · dashed: ${base.name}, ${base.bpm}` : ""} · dots: your notes</p>`;
+      + `<p class="h-gauge-note">Shaded: the meeting${m.rises?.length ? " · bar at the top: raised" : ""}${base.bpm != null ? ` · dashed: ${base.name}, ${base.bpm}` : ""} · dots: your notes</p>`;
   }
+  const rises = m.rises?.length ? `<h3 class="h-sec">Raised for a while</h3><ul class="sr-list h-rises">${riseList(m)}</ul>
+    <p class="h-gauge-note">10 or more over your usual daytime (${base.bpm}) for 6 minutes or more. It shows your body was stirred, not why: walking in or talking does it too.</p>` : "";
   const figs = m.avg != null ? `<dl class="h-figs h-figs-watch"><div><dt>Average</dt><dd>${m.avg}<small> bpm</small></dd></div><div><dt>Highest</dt><dd>${m.peak[1]}<small> at ${clockOf(m.peak[0])}</small></dd></div>${base.bpm != null ? `<div><dt>${cap(base.name)}</dt><dd>${base.bpm}<small> bpm</small></dd></div>` : ""}</dl>` : "";
   const list = moments.length ? `<ul class="sr-list">${moments.map((x) => `<li class="sr-row"><div class="sr-row-main">${esc(x.note)}<div class="sr-row-sub">${clockOf(x.minute)}${x.bpm != null ? ` · heart ${x.bpm}` : ""}</div></div></li>`).join("")}</ul>` : "";
-  const startAt = picked ?? m.peak?.[0] ?? m.from;
+  const startAt = picked ?? m.rises?.[0]?.peak[0] ?? m.peak?.[0] ?? m.from;
   showSheet(`${sheetHead(esc(m.title))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${formatDate(date)}, ${clockOf(m.from)} to ${clockOf(m.to)}</p>
-    ${figs}${chart}${list}
+    ${figs}${chart}${rises}${list}
     <form id="mm"><div class="sr-field"><label for="mm-note">What happened at <b id="mm-time">${clockOf(startAt)}</b>?</label><textarea class="sr-textarea" id="mm-note" rows="3" maxlength="1000" placeholder="What was said, how it felt, what you tried"></textarea>
       <span class="sr-help">Tap the chart to choose the moment. Goes into that day's Journal, under Health, with the time and heart rate (not the meeting's name).</span></div>
     <p class="sr-error" id="mm-error" hidden></p>
@@ -519,6 +528,9 @@ function openMeeting(date, id, picked = null) {
   let minute = startAt;
   wireDayCharts(sheet, (t) => { minute = t; q("#mm-time").textContent = clockOf(t); });
   q("#mm-close").addEventListener("click", closeSheet);
+  sheet.querySelectorAll(".h-rise-note").forEach((b) => b.addEventListener("click", () => {
+    minute = Number(b.dataset.at); q("#mm-time").textContent = clockOf(minute); q("#mm-note").focus();
+  }));
   q("#mm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = q("#mm-error"), note = q("#mm-note").value.trim();
@@ -1234,46 +1246,66 @@ function figuresGrid(sum, limits, keys) {
   return `<dl class="h-figs">${keys.map((k) => {
     const n = NUTRIENTS.find((x) => x.key === k), l = limits[k], v = sum[k];
     const st = status(v, l);
-    return `<div ${st === "over" ? 'data-state="over"' : ""}><dt>${n.label}</dt><dd>${v == null ? "—" : `${Math.round(v * 10) / 10}`}<small> ${l?.kind === "aim" ? "aim" : "of"} ${l?.value ?? "—"} ${n.unit}</small></dd></div>`;
+    return `<div ${st === "over" ? 'data-state="over"' : ""}><dt>${n.label}</dt><dd>${v == null ? "—" : (k === "kcal" ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("en-GB")}<small> ${l?.kind === "aim" ? "aim" : "of"} ${l?.value?.toLocaleString("en-GB") ?? "—"} ${n.unit}</small></dd></div>`;
   }).join("")}</dl>`;
 }
 
+// One number, what he's had, and one place to add more (Stew, 30 Dec 2026: "strip it right down to like a simple screen").
+// Fat, saturates and the rest open from the number; each line opens its own figures.
 function foodView() {
   if (food.date == null) { food.date = state.today; loadFood(); }
-  const t = foodTarget();
-  const limits = dayLimits(t?.target, state.profile?.weight_kg);
-  const { eaten, planned } = splitPlan(food.log);
+  const t = foodTarget(), { eaten, planned } = splitPlan(food.log);
   const isToday = food.date === state.today, ahead = food.date > state.today;
-  // A day ahead shows its plan; today and past days show what was eaten, and today adds what is still planned.
-  const sum = addUp(ahead ? planned : eaten);
-  const whole = addUp(food.log);
-  const left = leaves(sum.kcal, 0, t?.target);
-  const leftAll = leaves(whole.kcal, 0, t?.target);
-  const lastDay = plusDays(state.today, PLAN_DAYS);
+  // A day ahead shows its plan; today and past days show what was eaten, and what is still planned under it.
+  const sum = addUp(ahead ? planned : eaten), had = sum.kcal ?? 0, left = leaves(had, 0, t?.target);
+  const all = leaves(addUp(food.log).kcal, 0, t?.target);
   const dayLabel = isToday ? "Today" : food.date === plusDays(state.today, 1) ? "Tomorrow" : esc(formatDate(food.date));
-  const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${dayLabel}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${food.date >= lastDay ? "disabled" : ""}>›</button></div>`;
-  const planLine = !ahead && planned.length && leftAll
-    ? `<p class="h-left" ${leftAll.over ? 'data-state="over"' : ""}>With what's planned, ${isToday ? "today" : "the day"} would be ${leftAll.over ? `${kcalText(leftAll.kcal)} kcal over` : `${kcalText(leftAll.kcal)} kcal under target`}.</p>` : "";
-  // The day as a sum, like a food diary: target − eaten = left. Fat, saturates and sugar under it; the rest folded away.
-  const bar = (k) => { const n = NUTRIENTS.find((x) => x.key === k), l = limits[k], v = sum[k] ?? 0, st = status(v, l);
-    return `<div ${st === "over" ? 'data-state="over"' : ""}>${n.label}<b>${Math.round(v)} of ${l?.value ?? "—"} ${n.unit}</b>${meter(v, l)}</div>`; };
-  const top = t
-    ? `<section class="sr-panel"><div class="h-sum" role="group" aria-label="Calories: target ${kcalText(t.target)}, ${ahead ? "planned" : "eaten"} ${kcalText(sum.kcal ?? 0)}, ${left?.over ? `${kcalText(left.kcal)} over` : `${kcalText(left?.kcal)} left`}">
-          <a href="#settings"><b>${kcalText(t.target)}</b><small>Target</small></a><span class="h-op" aria-hidden="true">−</span>
-          <div><b>${kcalText(sum.kcal ?? 0)}</b><small>${ahead ? "Planned" : "Eaten"}</small></div><span class="h-op" aria-hidden="true">=</span>
-          <div class="h-sum-left" ${left?.over ? 'data-state="over"' : ""}><b>${kcalText(left?.kcal)}</b><small>${left?.over ? "Over" : "Left"}</small></div></div>
-        ${planLine}
-        <div class="h-macros">${bar("fat")}${bar("satfat")}${bar("sugar")}</div>
-        <details class="h-table"><summary>All figures</summary>${figuresGrid(sum, limits, ["salt", "fibre", "protein", "carbs"].filter((k) => limits[k]))}</details></section>`
-    : `<section class="sr-panel"><div class="sr-panel-head"><span>Your daily target</span></div><p class="sr-help" style="margin:0 0 var(--s3)">Add your height, weight, age and how active you are, and Health works out a target.</p><a class="sr-btn sr-btn-primary" href="#settings">Set up</a></section>`;
-  const search = `<div class="h-search"><button type="button" class="h-search-go" id="f-search">Search for a food</button><button type="button" class="h-ico" id="f-scan" aria-label="Scan a barcode">${ICONS.scan}</button><button type="button" class="h-ico" id="f-photo" aria-label="Photo of a plate">${ICONS.photo}</button></div><input type="file" id="f-photo-in" accept="image/*" capture="environment" hidden>`;
-  const row = (i) => `<li class="sr-row" ${i.planned ? 'data-planned=""' : ""}><div class="sr-row-main">${esc(i.name)}<div class="sr-row-sub">${i.planned ? "Planned · " : ""}${esc(amountText(i))}${i.nutrients.fat != null ? ` · fat ${g(i.nutrients.fat)}` : ""}</div></div><span class="sr-row-end">${kcalText(i.nutrients.kcal)}</span>${i.planned && !ahead ? `<button class="sr-btn sr-btn-secondary h-ate" data-ate="${i.id}">Ate it</button>` : ""}<button class="h-x" data-remove="${i.id}" aria-label="Remove ${esc(i.name)}">×</button></li>`;
-  const meals = MEALS.map((m) => { const items = food.log.filter((i) => (i.meal || "snack") === m.id), tot = addUp(items);
-    return `<section class="h-meal"><div class="h-meal-h"><span>${m.label}</span><span>${items.length ? `${kcalText(tot.kcal)} kcal` : ""}</span></div>
-      ${items.length ? `<ul class="sr-list">${items.map(row).join("")}</ul>` : ""}<button type="button" class="h-meal-add" data-addmeal="${m.id}">+ Add to ${m.label.toLowerCase()}</button></section>`; }).join("");
-  const notice = food.loading && !food.log.length ? `<div class="sr-panel sr-skel" style="height:80px"></div>`
-    : food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>` : "";
-  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body h-split"><div class="h-side">${top}${search}<a class="sr-panel h-toRecipes" href="#recipes"><span class="h-title"><i class="h-ic" style="--c:var(--sand-ink)">${ic(METRIC.method[1])}</i>Recipes</span>${NEXT}</a>${notice}</div><div class="h-main">${meals}</div></div>`;
+  const dayNav = `<div class="h-daynav"><button class="sr-btn sr-btn-quiet" id="f-prev" aria-label="Day before">‹</button><span>${dayLabel}</span><button class="sr-btn sr-btn-quiet" id="f-next" aria-label="Next day" ${food.date >= plusDays(state.today, PLAN_DAYS) ? "disabled" : ""}>›</button></div>`;
+  const waiting = food.loading && !food.log.length;
+  const top = food.error ? `<p class="sr-notice" data-tone="fail"><b>Couldn't load food.</b> ${esc(food.error)}</p>`
+    : waiting ? `<div class="sr-skel" style="height:130px"></div>`
+    : `<button type="button" class="h-kcal" id="f-figs" ${left?.over ? 'data-state="over"' : ""}><b>${kcalText(left ? left.kcal : had)}</b><span>calories ${left ? (left.over ? "over" : "left") : ahead ? "planned" : "eaten"}</span>
+        ${t ? `${meter(had, { value: t.target, kind: "limit" })}<small>${kcalText(had)} ${ahead ? "planned" : "eaten"} of ${kcalText(t.target)}</small>` : ""}</button>
+      ${t ? "" : `<a class="sr-btn sr-btn-secondary" href="#settings">Set a daily target</a>`}
+      ${!ahead && planned.length && all ? `<p class="h-left" ${all.over ? 'data-state="over"' : ""}>With what's planned: ${kcalText(all.kcal)} ${all.over ? "over" : "left"}.</p>` : ""}`;
+  const row = (i) => `<li ${i.planned ? 'data-planned=""' : ""}><button type="button" data-item="${esc(i.id)}"><span class="h-had-what">${esc(plainName(i.name))}<small>${i.planned && !ahead ? "Planned for " : ""}${esc(i.planned && !ahead ? mealLabel(i.meal) : MEALS.find((m) => m.id === i.meal)?.label ?? "Snacks")}</small></span><b>${kcalText(i.nutrients.kcal)}</b></button></li>`;
+  const items = MEALS.flatMap((m) => food.log.filter((i) => (MEALS.some((x) => x.id === i.meal) ? i.meal : "snack") === m.id));
+  const list = items.length ? `<ul class="h-had">${items.map(row).join("")}</ul>` : waiting || food.error ? "" : `<p class="h-muted h-none">${ahead ? "Nothing planned yet." : "Nothing added yet."}</p>`;
+  const words = food.words ?? "";
+  return `<header class="sr-appbar"><h1>Food</h1>${dayNav}</header><div class="h-body h-food">${top}${list}
+    <div class="h-foodlinks"><button type="button" class="sr-btn sr-btn-quiet" id="f-more">Search, scan or have again</button><a class="sr-btn sr-btn-quiet" href="#recipes">Recipes</a></div>
+    <form class="h-ask" id="f-ask"><label class="sr-visually-hidden" for="f-words">${ahead ? "What are you planning to have?" : "What did you have?"}</label><textarea id="f-words" rows="1" maxlength="600" enterkeyhint="done" placeholder="${ahead ? "What will you have?" : "What did you have?"}">${esc(words)}</textarea>
+      <button type="button" id="f-photo" aria-label="Take a photo of it" ${words.trim() ? "hidden" : ""}>${ICONS.photo}</button><button type="submit" id="f-go" aria-label="Work out the calories" ${words.trim() ? "" : "hidden"}>${ASK_GO}</button></form>
+    <input type="file" id="f-photo-in" accept="image/*" capture="environment" hidden></div>`;
+}
+const ASK_GO = svgIcon('<path d="M5 12h14M13 6l6 6-6 6"/>');
+
+/** Everything behind the big number: each figure against its limit for the day. */
+function openFigures() {
+  const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg), ahead = food.date > state.today;
+  const sum = addUp(ahead ? food.log : splitPlan(food.log).eaten);
+  showSheet(`${sheetHead(food.date === state.today ? "Today's figures" : esc(formatDate(food.date)))}${figuresGrid(sum, limits, ["kcal", "fat", "satfat", "sugar", "salt", "fibre", "protein", "carbs"].filter((k) => limits[k]))}
+    ${t ? "" : `<p class="sr-help">Set a daily target in Settings to see what each figure is measured against.</p>`}
+    <div class="h-actions"><a class="sr-btn sr-btn-quiet" href="#settings" id="fg-set">Change the target</a><button type="button" class="sr-btn sr-btn-secondary" id="sheet-close">Close</button></div>`);
+  sheet.querySelector("#fg-set").addEventListener("click", () => closeSheet());
+}
+
+/** One line of the day: its figures, and taking it off again. */
+function openItem(i) {
+  const ahead = food.date > state.today, q = (id) => sheet.querySelector(id);
+  const guess = /\(estimate\)\s*$/i.test(i.name);
+  showSheet(`${sheetHead(esc(plainName(i.name)))}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">${esc(MEALS.find((m) => m.id === i.meal)?.label ?? "Snacks")} · ${esc(amountText(i))}${guess ? " · an estimate" : ""}</p>
+    <div class="h-bigtwo"><div><div class="h-target">${kcalText(i.nutrients.kcal)}<small> kcal</small></div></div><div><div class="h-target">${g(i.nutrients.fat)}<small> fat</small></div></div></div>
+    <dl class="h-figs">${["satfat", "sugar", "salt", "fibre", "protein"].map((k) => `<div><dt>${NUTRIENTS.find((x) => x.key === k).label}</dt><dd>${g(i.nutrients[k])}</dd></div>`).join("")}</dl>
+    <p class="sr-error" id="i-error" role="alert" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="i-remove">Remove it</button>${i.planned && !ahead ? `<button type="button" class="sr-btn sr-btn-primary" id="i-ate">Ate it</button>` : `<button type="button" class="sr-btn sr-btn-secondary" id="sheet-close">Close</button>`}</div>`);
+  const act = (id, run) => q(id)?.addEventListener("click", async (e) => {
+    const b = e.currentTarget; b.setAttribute("aria-busy", "true");
+    try { const said = await run(); closeSheet(); render(); toast(said); loadFoodDays(); }
+    catch (x) { b.removeAttribute("aria-busy"); q("#i-error").textContent = x.message; q("#i-error").hidden = false; }
+  });
+  act("#i-remove", async () => { await send("DELETE", `/food/log/${i.id}`); food.log = food.log.filter((x) => x.id !== i.id); return `Removed ${plainName(i.name)}.`; });
+  act("#i-ate", async () => { const { item } = await send("PATCH", `/food/log/${i.id}`, { planned: false }); food.log = food.log.map((x) => (x.id === item.id ? item : x)); return `Ate ${plainName(item.name)}.`; });
 }
 
 // The sheet, in food modes. Reuses #sheet; the camera is stopped whenever it closes.
@@ -1677,41 +1709,61 @@ async function shrinkPhoto(file, max = 1024) {
   return c.toDataURL("image/jpeg", 0.8).split(",")[1];
 }
 
-async function openPhoto(file) {
-  showSheet(`${sheetHead("Photo of a plate")}<div class="sr-panel h-before"><div class="sr-skel" style="height:1.2em;width:60%;margin-bottom:var(--s2)"></div><div class="sr-skel" style="height:1.2em;width:40%"></div></div>
-    <p class="sr-help" id="p-status">Looking at your plate…</p>
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button></div>`);
-  let res;
-  try { res = await send("POST", "/food/photo", { image: await shrinkPhoto(file), media_type: "image/jpeg" }); }
-  catch (x) {
-    if (sheet.hidden) return;
-    const st = sheet.querySelector("#p-status"); st.className = "sr-error"; st.textContent = x.message || "Couldn't read that photo."; return;
-  }
-  if (sheet.hidden) return; // closed while waiting
-  if (!res.items?.length) {
-    showSheet(`${sheetHead("Photo of a plate")}<p>I couldn't see any food in that photo.</p>${res.note ? `<p class="sr-help">${esc(res.note)}</p>` : ""}
-      <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Close</button></div>`);
-    return;
-  }
-  openEstimate(res.items, res.note);
+/** A barcode in the photo, if the phone can read one: a pack is looked up, not guessed at. */
+async function barcodeIn(file) {
+  if (!("BarcodeDetector" in window)) return null;
+  try {
+    const bmp = await createImageBitmap(file), hits = await new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] }).detect(bmp);
+    bmp.close?.();
+    return hits.map((h) => h.rawValue).find((v) => checkDigitOk(v)) ?? null;
+  } catch { return null; }
 }
 
-function openEstimate(items, note) {
-  const t = foodTarget(), limits = dayLimits(t?.target, state.profile?.weight_kg);
-  const isToday = food.date === state.today, ahead = food.date > state.today;
-  const already = addUp(food.log);
-  const meal = addMeal || defaultMeal();
-  const rows = items.map((it, i) => `<div class="h-est" data-i="${i}">
-      <label class="sr-check"><input type="checkbox" id="e-on-${i}" checked aria-label="Include ${esc(it.name)}"></label>
-      <input class="sr-input" id="e-name-${i}" value="${esc(it.name)}" aria-label="What it is">
-      <input class="sr-input h-estg" id="e-g-${i}" inputmode="decimal" value="${it.grams}" aria-label="Grams of ${esc(it.name)}">
-      <span class="h-estk" id="e-k-${i}"></span></div>`).join("");
-  showSheet(`${sheetHead("Check the plate")}<p class="sr-help" style="margin-top:calc(-1 * var(--s2))">A guess from the photo. Untick what isn't there and change the grams if you know better.${note ? ` ${esc(note)}` : ""}</p>
-    <form id="est"><div class="h-esthead"><span></span><span>What</span><span>Grams</span><span>kcal</span></div>${rows}
-    <div class="sr-panel h-before" id="e-out" style="margin-top:var(--s3)"></div>
-    <div class="sr-field"><label for="e-meal">Meal</label><select class="sr-select" id="e-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === meal ? "selected" : ""}>${m.label}</option>`).join("")}</select></div>
-    <p class="sr-error" id="e-error" hidden></p>
-    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Not now</button><button class="sr-btn sr-btn-primary" type="submit">${ahead ? "Plan them" : "Log them"}</button></div></form>`);
+async function openPhoto(file) {
+  const url = URL.createObjectURL(file);
+  openGuess({ photo: url }, async () => {
+    const code = await barcodeIn(file);
+    if (code) return { code };
+    return send("POST", "/food/photo", { image: await shrinkPhoto(file), media_type: "image/jpeg" });
+  });
+}
+const openWords = (words) => openGuess({ words }, () => send("POST", "/food/words", { words }));
+
+// A guess, from his words or a photo, and the same check after either. Neither is kept: only what he adds.
+let guessRun = 0;
+const guessTop = ({ words, photo }) => `<div class="h-guesstop" ${photo ? 'data-photo=""' : ""}>${photo ? `<img src="${photo}" alt="Your photo">` : ""}${sheetHead(photo ? "Your photo" : "What you had")}</div>${words ? `<p class="h-said">${esc(words)}</p>` : ""}`;
+async function openGuess(from, ask) {
+  const run = ++guessRun, gone = () => sheet.hidden || run !== guessRun;
+  showSheet(`${guessTop(from)}<div class="h-guesswait" role="status"><span class="sr-visually-hidden">Working out the calories</span>${[70, 55, 62].map((w) => `<div class="sr-skel" style="height:1.3em;width:${w}%"></div>`).join("")}</div>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button></div>`);
+  sheet.classList.add("h-big");
+  const stuck = (words, again) => {
+    showSheet(`${guessTop(from)}<p class="${again ? "sr-error" : ""}" role="alert">${esc(words)}</p>
+      <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">${from.words ? "Change the words" : "Close"}</button>${again ? `<button type="button" class="sr-btn sr-btn-primary" id="g-again">Try again</button>` : ""}</div>`);
+    sheet.classList.add("h-big");
+    sheet.querySelector("#g-again")?.addEventListener("click", () => openGuess(from, ask));
+  };
+  let res;
+  try { res = await ask(); } catch (x) { if (!gone()) stuck(x.message || "That didn't work.", true); return; }
+  if (gone()) return;
+  if (res.code) { showSheet(`${sheetHead("Found a barcode")}<p class="sr-help" id="s-status"></p><p class="sr-error" id="s-error" hidden></p><div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Cancel</button></div>`); lookUp(res.code); return; }
+  if (!res.items?.length) { stuck(from.words ? "I couldn't find any food in those words." : `I couldn't see any food in that photo.${res.note ? ` ${res.note}` : ""}`, false); return; }
+  openEstimate(from, res.items, res.note);
+}
+
+function openEstimate(from, items, note) {
+  const t = foodTarget(), ahead = food.date > state.today, already = addUp(food.log).kcal ?? 0;
+  const meal = addMeal || defaultMeal(), out = new Set();
+  const day = food.date === state.today ? "today" : ahead ? "the plan" : "the day";
+  const rows = items.map((it, i) => `<li data-i="${i}"><button type="button" class="h-guess" aria-expanded="false" aria-controls="e-edit-${i}"><span class="h-had-what"><span id="e-n-${i}"></span><small id="e-w-${i}"></small></span><b id="e-k-${i}"></b></button>
+      <div class="h-guessedit" id="e-edit-${i}" hidden><div class="sr-field"><label for="e-name-${i}">What it is</label><input class="sr-input" id="e-name-${i}" value="${esc(it.name)}" maxlength="80"></div><div class="sr-field"><label for="e-g-${i}">Grams</label><input class="sr-input" id="e-g-${i}" inputmode="decimal" value="${it.grams}"></div><button type="button" class="sr-btn sr-btn-secondary" data-out="${i}">Leave it out</button></div></li>`).join("");
+  showSheet(`${guessTop(from)}<form id="est"><ul class="h-had">${rows}</ul>
+    <p class="h-guesssum" id="e-out" aria-live="polite"></p>
+    <p class="h-muted" style="margin:0">A guess from ${from.words ? "your words" : "the photo"}. Tap a line to change it.${note ? ` ${esc(note)}` : ""}</p>
+    <div class="h-guessmeal"><label for="e-meal">Meal</label><select class="sr-select" id="e-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === meal ? "selected" : ""}>${m.label}</option>`).join("")}</select></div>
+    <p class="sr-error" id="e-error" role="alert" hidden></p>
+    <button class="sr-btn sr-btn-primary h-guessgo" type="submit">Add to ${day}</button></form>`);
+  sheet.classList.add("h-big");
   const q = (id) => sheet.querySelector(id);
   const scaled = (i) => { // figures for the grams now in the box; the estimate's own figures scale with them
     const gm = Number(q(`#e-g-${i}`).value.replace(",", "."));
@@ -1720,38 +1772,44 @@ function openEstimate(items, note) {
     for (const [key, v] of Object.entries(items[i].nutrients)) n[key] = key === "kcal" ? Math.round(v * k) : Math.round(v * k * 10) / 10;
     return { grams: gm, nutrients: n };
   };
-  const chosen = () => items.map((it, i) => ({ i, on: q(`#e-on-${i}`).checked, s: scaled(i) })).filter((x) => x.on);
+  const nameOf = (i) => q(`#e-name-${i}`).value.trim() || items[i].name;
+  const chosen = () => items.map((_, i) => ({ i, s: scaled(i) })).filter((x) => !out.has(x.i));
   const draw = () => {
-    items.forEach((_, i) => { const s = scaled(i); q(`#e-k-${i}`).textContent = s ? kcalText(s.nutrients.kcal) : "–"; q(`.h-est[data-i="${i}"]`).toggleAttribute("data-off", !q(`#e-on-${i}`).checked); });
-    const n = addUp(chosen().filter((x) => x.s).map((x) => ({ nutrients: x.s.nutrients })));
-    const after = addUp([{ nutrients: already }, { nutrients: n }]), left = leaves(already.kcal, n.kcal, t?.target);
-    const day = isToday ? "today" : ahead ? "that day's plan" : "the day";
-    q("#e-out").innerHTML = `<div class="h-bigtwo"><div><div class="h-target">${kcalText(n.kcal ?? 0)}<small> kcal</small></div></div><div><div class="h-target">${g(n.fat ?? 0)}<small> fat</small></div></div></div>
-      ${left ? `<p class="h-left" ${left.over ? 'data-state="over"' : ""}>${cap(day)} would be ${left.over ? `${kcalText(left.kcal)} kcal over` : `${kcalText(left.kcal)} kcal under target`}</p>` : ""}
-      <dl class="h-figs">${["satfat", "sugar", "salt", "fibre", "protein"].map((k) => `<div ${status(after[k], limits[k]) === "over" ? 'data-state="over"' : ""}><dt>${NUTRIENTS.find((x) => x.key === k).label}</dt><dd>${g(n[k] ?? 0)}</dd></div>`).join("")}</dl>`;
+    items.forEach((_, i) => {
+      const s = scaled(i), off = out.has(i);
+      q(`#e-n-${i}`).textContent = nameOf(i); q(`#e-w-${i}`).textContent = off ? "Left out" : s ? `about ${Math.round(s.grams)} g` : "how many grams?";
+      q(`#e-k-${i}`).textContent = off ? "" : s ? kcalText(s.nutrients.kcal) : "–"; q(`li[data-i="${i}"]`).toggleAttribute("data-off", off);
+      q(`[data-out="${i}"]`).textContent = off ? "Put it back" : "Leave it out";
+    });
+    const n = addUp(chosen().filter((x) => x.s).map((x) => ({ nutrients: x.s.nutrients }))).kcal ?? 0, left = leaves(already, n, t?.target);
+    q("#e-out").innerHTML = `<b>About ${kcalText(n)} calories</b>${left ? `<span ${left.over ? 'data-state="over"' : ""}>${kcalText(left.kcal)} ${left.over ? "over" : "left"} after this</span>` : ""}`;
   };
   draw();
   q("#est").addEventListener("input", draw);
+  sheet.querySelectorAll(".h-guess").forEach((b, i) => b.addEventListener("click", () => { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); q(`#e-edit-${i}`).hidden = open; }));
+  sheet.querySelectorAll("[data-out]").forEach((b) => b.addEventListener("click", () => { const i = Number(b.dataset.out); out.has(i) ? out.delete(i) : out.add(i); draw(); }));
   q("#est").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const err = q("#e-error"), btn = e.submitter, list = chosen();
-    if (!list.length) { err.textContent = "Tick at least one thing."; err.hidden = false; return; }
-    if (list.some((x) => !x.s)) { err.textContent = "Grams as a number, like 150."; err.hidden = false; return; }
-    btn?.setAttribute("aria-busy", "true"); err.hidden = true;
+    const err = q("#e-error"), btn = q(".h-guessgo"), list = chosen();
+    if (btn.getAttribute("aria-busy")) return;
+    if (!list.length) { err.textContent = "Everything is left out. Put one thing back to add it."; err.hidden = false; return; }
+    const bad = list.find((x) => !x.s);
+    if (bad) { q(`#e-edit-${bad.i}`).hidden = false; q(`li[data-i="${bad.i}"] .h-guess`).setAttribute("aria-expanded", "true"); q(`#e-g-${bad.i}`).focus(); err.textContent = "Grams as a number, like 150."; err.hidden = false; return; }
+    btn.setAttribute("aria-busy", "true"); err.hidden = true;
     let done = 0;
     try {
       for (const x of list) {
-        const name = q(`#e-name-${x.i}`).value.trim() || items[x.i].name;
-        const { item } = await send("POST", "/food/log", { date: food.date, meal: q("#e-meal").value, planned: ahead, estimate: { name, grams: x.s.grams, nutrients: x.s.nutrients } });
+        const { item } = await send("POST", "/food/log", { date: food.date, meal: q("#e-meal").value, planned: ahead, estimate: { name: nameOf(x.i), grams: x.s.grams, nutrients: x.s.nutrients } });
         food.log.push(item); done++;
       }
-      closeSheet(); toast(`${ahead ? "Planned" : "Logged"} ${done} ${done === 1 ? "thing" : "things"} from the photo.`);
+      if (from.words) food.words = "";
+      const said = `Added ${done === 1 ? nameOf(list[0].i) : `${done} things`} to ${day}.`;
+      closeSheet(); toast(said);
       if (currentTab() !== "food") location.hash = "#food"; else render();
       loadFood();
     } catch (x) {
-      err.textContent = done ? `Logged ${done}, then: ${x.message}` : x.message; err.hidden = false; btn?.removeAttribute("aria-busy");
-      // Untick what went in, so a retry doesn't log it twice.
-      list.slice(0, done).forEach((y) => { q(`#e-on-${y.i}`).checked = false; }); draw();
+      err.textContent = done ? `Added ${done}, then: ${x.message}` : x.message; err.hidden = false; btn.removeAttribute("aria-busy");
+      list.slice(0, done).forEach((y) => out.add(y.i)); draw(); // what went in is left out, so a retry doesn't add it twice
     }
   });
 }
@@ -1808,23 +1866,22 @@ function openPortion(f, pack = false) {
 }
 
 function wireFood() {
-  document.getElementById("f-scan")?.addEventListener("click", openScan);
-  document.getElementById("f-search")?.addEventListener("click", () => openAdd());
-  $app.querySelectorAll("[data-addmeal]").forEach((b) => b.addEventListener("click", () => openAdd(b.dataset.addmeal)));
-  document.getElementById("f-photo")?.addEventListener("click", () => document.getElementById("f-photo-in").click());
+  document.getElementById("f-more")?.addEventListener("click", () => openAdd());
+  document.getElementById("f-figs")?.addEventListener("click", openFigures);
+  $app.querySelectorAll("[data-item]").forEach((b) => b.addEventListener("click", () => { const i = food.log.find((x) => x.id === b.dataset.item); if (i) openItem(i); }));
+  const ask = document.getElementById("f-words");
+  if (ask) {
+    const grow = () => { ask.style.height = "auto"; ask.style.height = `${ask.scrollHeight}px`; };
+    grow();
+    ask.addEventListener("input", () => { food.words = ask.value; const some = !!ask.value.trim(); document.getElementById("f-photo").hidden = some; document.getElementById("f-go").hidden = !some; grow(); });
+    ask.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.getElementById("f-ask").requestSubmit(); } });
+    document.getElementById("f-ask").addEventListener("submit", (e) => { e.preventDefault(); const words = ask.value.trim(); if (words.length > 1) { addMeal = null; ask.blur(); openWords(words); } });
+  }
+  document.getElementById("f-photo")?.addEventListener("click", () => { addMeal = null; document.getElementById("f-photo-in").click(); });
   document.getElementById("f-photo-in")?.addEventListener("change", (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) openPhoto(file); });
   const shift = (days) => { const iso = plusDays(food.date, days); if (iso <= plusDays(state.today, PLAN_DAYS)) { food.log = []; loadFood(iso); render(); } };
-  $app.querySelectorAll("[data-ate]").forEach((b) => b.addEventListener("click", async () => {
-    b.setAttribute("aria-busy", "true");
-    try { const { item } = await send("PATCH", `/food/log/${b.dataset.ate}`, { planned: false }); food.log = food.log.map((i) => (i.id === item.id ? item : i)); render(); toast(`Ate ${item.name}.`); }
-    catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
-  }));
   document.getElementById("f-prev")?.addEventListener("click", () => shift(-1));
   document.getElementById("f-next")?.addEventListener("click", () => shift(1));
-  $app.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
-    const item = food.log.find((i) => i.id === b.dataset.remove);
-    try { await send("DELETE", `/food/log/${item.id}`); food.log = food.log.filter((i) => i !== item); render(); toast(`Removed ${item.name}.`); } catch (x) { toast(x.message); }
-  }));
   // Forget a saved food (typed in wrong, or a duplicate). Days already logged keep their figures.
   $app.querySelectorAll("[data-forget]").forEach((b) => b.addEventListener("click", async () => {
     const f = food.recent.find((x) => x.id === b.dataset.forget);
@@ -1889,18 +1946,17 @@ function recipeView(r) {
   // A link saved before Health kept methods: read its page once more, for the method only.
   if (!steps.length && r.url && !asked.has(r.id)) { asked.add(r.id); fetchMethod(r); }
   const waiting = fetching.has(r.id);
-  const figs = `<section class="sr-panel">${head("serving", "A serving", isEstimate(r) ? "Claude's estimate" : p.kcal != null && r.url ? "from the recipe" : "")}${p.kcal != null
-    ? `<div class="h-figline"><span><b class="h-big">${kcalText(p.kcal)}</b> kcal</span><span class="h-muted">${[p.fat != null ? `fat ${Math.round(p.fat)} g` : null, p.protein != null ? `protein ${Math.round(p.protein)} g` : null].filter(Boolean).join(" · ")}</span></div>`
-    : `<p class="h-muted" style="margin:0">No figures with this recipe.</p>`}</section>`;
-  const ings = `<section class="sr-panel">${head("ingredients", "Ingredients")}${r.servings ? stepper("r-serv", "Servings", c.servings, 1) : ""}${r.ingredients?.length ? `<ul class="h-ings">${ingredientRows(r, c)}</ul>` : `<p class="h-muted" style="margin:0">None saved.</p>`}</section>`;
-  const method = `<section class="sr-panel">${head("method", "Method", steps.length ? `${steps.length} ${steps.length === 1 ? "step" : "steps"}` : "")}${steps.length ? `<ol class="h-method">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${factorOf(r, c) !== 1 && steps.some(hasAmounts) ? `<p class="h-muted" style="margin:var(--s2) 0 0">Any amounts in the method are for ${count(r.servings)} servings.</p>` : ""}`
+  const pic = /^https:/.test(r.image ?? "") ? `<div class="h-recpic"><img src="${esc(r.image)}" alt="" referrerpolicy="no-referrer"></div>` : "";
+  const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const facts = `<dl class="h-kv">${kv("From", r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.source_name || "its web page")}</a>` : esc(r.source_name || "Added by you"))}${r.servings ? kv("Serves", esc(count(r.servings))) : ""}${kv("A serving", p.kcal != null ? `${kcalText(p.kcal)} calories${isEstimate(r) ? ", estimate" : ""}${p.fat != null ? `<small>fat ${Math.round(p.fat)} g${p.protein != null ? `, protein ${Math.round(p.protein)} g` : ""}</small>` : ""}` : "no figures")}</dl>`;
+  const ings = `<section><h2>Ingredients</h2>${r.servings ? stepper("r-serv", "Servings", c.servings, 1) : ""}${r.ingredients?.length ? `<ul class="h-ings">${ingredientRows(r, c)}</ul>` : `<p class="h-muted" style="margin:0">None saved.</p>`}</section>`;
+  const method = `<section><h2>Method</h2>${steps.length ? `<ol class="h-method">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${factorOf(r, c) !== 1 && steps.some(hasAmounts) ? `<p class="h-muted" style="margin:var(--s2) 0 0">Any amounts in the method are for ${count(r.servings)} servings.</p>` : ""}`
     : waiting ? `<div class="sr-skel" style="height:1.2em;margin-bottom:var(--s2)"></div><div class="sr-skel" style="height:1.2em;width:70%"></div>`
     : `<p class="h-muted" style="margin:0 0 var(--s3)">No method saved yet.</p><button type="button" class="sr-btn sr-btn-secondary" id="r-method">Add the method</button>`}</section>`;
   const started = c.step > 0 || c.timers.length;
-  return `<header class="h-bar h-recipebar"><a class="h-icbtn" href="#recipes" aria-label="Back to Recipes">${PREV}</a><div class="h-bar-acts">${r.url ? `<a class="h-icbtn" href="${esc(r.url)}" target="_blank" rel="noopener" aria-label="Open the recipe's page">${R_ICONS.link}</a>` : ""}<button type="button" class="h-icbtn" id="r-edit" aria-label="Edit this recipe">${R_ICONS.edit}</button></div></header>
-    <div class="h-body"><h1 class="h-bar-title h-recipename">${esc(plainName(r.name))}</h1>
-    <div class="h-go">${steps.length ? `<a class="sr-btn sr-btn-primary" href="#cook&${r.id}">${started ? "Carry on cooking" : "Start cooking"}</a>` : ""}<button type="button" class="sr-btn sr-btn-${steps.length ? "secondary" : "primary"}" id="r-log">Log it</button></div>
-    <div class="h-split h-recipecols"><div class="h-side">${figs}${ings}</div><div class="h-main">${method}</div></div></div>`;
+  return `<article class="h-rec"><div class="h-rectop">${pic}<a class="h-act-b" id="r-back" href="#recipes" aria-label="Back to Recipes">${PREV}</a><button type="button" class="h-act-b" id="r-edit" aria-label="Edit this recipe">${R_ICONS.edit}</button></div>
+    <div class="h-recbody"><div class="h-recside"><h1 class="h-recipename">${esc(plainName(r.name))}</h1>${facts}
+    <div class="h-recgo">${steps.length ? `<a class="sr-btn sr-btn-primary" href="#cook&${r.id}">${started ? "Carry on cooking" : "Start cooking"}</a>` : ""}<button type="button" class="sr-btn sr-btn-${steps.length ? "quiet" : "primary"}" id="r-log">Log a serving</button></div>${ings}</div>${method}</div></article>`;
 }
 const asked = new Set(), fetching = new Set();
 async function fetchMethod(r) {
@@ -1986,6 +2042,7 @@ function wireRecipes() {
   keepAwake();
   document.body.classList.toggle("h-cooking", fullScreen());
   $app.querySelectorAll(".h-dish img").forEach((i) => i.addEventListener("error", () => i.remove()));
+  $app.querySelectorAll(".h-recpic img").forEach((i) => i.addEventListener("error", () => i.parentElement.remove()));
   const on = (id, f) => document.getElementById(id)?.addEventListener("click", f);
   on("r-link", openLink); on("r-paste", () => openPaste()); on("r-photo", openRecipePhoto);
   const r = ["recipes", "cook"].includes(currentTab()) ? recipeById(hashId()) : null;
@@ -2389,6 +2446,7 @@ function render() {
   if (state.days.length && state.days[0].date < state.today && !state.error) state.days = [todayStub(), ...state.days];
   // Something else finishing loading mustn't start his video again.
   if (tab === "stretch" && stretchKey() && $app.querySelector(".h-stretch")?.dataset.stretch === stretchKey()) return;
+  const typing = document.activeElement?.id === "f-words" ? document.activeElement.selectionStart : null;
   $app.innerHTML = tab === "moves" ? movesView()
     : tab === "activity" ? activityView()
     : tab === "habits" ? habitsView()
@@ -2400,6 +2458,9 @@ function render() {
     : tab === "trends" ? trendsView()
     : todayView();
   wireFood();
+  if (typing != null) { const w = document.getElementById("f-words"); w?.focus({ preventScroll: true }); w?.setSelectionRange(typing, typing); }
+  document.body.classList.toggle("h-onfood", tab === "food");
+  document.body.classList.toggle("h-onrecipe", tab === "recipes" && !!recipeById(hashId()));
   wireRecipes();
   wireMoves();
   wireActivity();

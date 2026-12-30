@@ -18,7 +18,7 @@
   --photo-ink:#ffffff; --photo-scrim:rgba(12,18,22,.6);
   --dawn:linear-gradient(180deg,#5b7fa6 0%,#f0b98a 40%,#f9dcae 58%,#7f97a0 59%,#4c7590 100%);
   --font-ui:"Instrument Sans",system-ui,sans-serif;
-  --font-display:"Literata",Georgia,serif; /* a recipe's name only */
+  --font-display:"Literata",Georgia,serif; /* a recipe's name and method only */
   --t-xs:12px; --t-sm:14px; --t-md:16px; --t-lg:19px; --t-xl:24px; --t-2xl:30px; --t-hero:36px;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
   --r-xs:8px; --r-sm:12px; --r-md:18px; --r-lg:28px; --r-pill:999px;
