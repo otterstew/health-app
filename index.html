@@ -35,9 +35,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400;7..72,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="design/sunrise.css">
 <style>
-:root{--map-tone:saturate(.38) opacity(.72)}
-[data-theme="dark"]{--map-tone:invert(1) hue-rotate(180deg) saturate(.38) brightness(1.3) opacity(.6)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--map-tone:invert(1) hue-rotate(180deg) saturate(.38) brightness(1.3) opacity(.6)}}
+:root{--map-tone:saturate(.38) opacity(.72);--map-bed:var(--map)}
+[data-theme="dark"]{--map-tone:saturate(.38) brightness(.96) opacity(.72);--map-bed:#a9b5b7}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--map-tone:saturate(.38) brightness(.96) opacity(.72);--map-bed:#a9b5b7}}
 /* App CSS: tokens only (see design/DESIGN.md). */
 .h-page{max-width:480px;margin:0 auto;padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 .h-body{padding:var(--s4);display:grid;gap:var(--s4)}
@@ -177,6 +177,8 @@ a.sr-btn{text-decoration:none}
 .h-act-pic[data-pic="none"]{height:calc(76px + env(safe-area-inset-top));background:none}
 /* OpenStreetMap's own tiles, made paler here, and turned dark at night. Satellite is left as it is. */
 .h-map-tiles[data-style="map"]{filter:var(--map-tone)}
+/* The street map stays pale in dark, only dimmed (Stew, 30 Dec 2026), so what lies on it keeps its light colours. */
+.h-act-pic[data-style="map"]{background:var(--map-bed)} .h-act-pic[data-style="map"],.h-act-pic[data-style="map"]~.h-act-b,.h-act-pic[data-style="map"]~.h-map-credit{color-scheme:light}
 .h-route-halo{fill:none;stroke:var(--panel);stroke-width:9;stroke-linejoin:round;stroke-linecap:round;opacity:.8} [data-style="satellite"] .h-route-halo{stroke:var(--photo-scrim)}
 .h-route-line{fill:none;stroke:var(--route);stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
 .h-route-start{fill:var(--teal);stroke:var(--bg);stroke-width:3} .h-route-end{fill:var(--route);stroke:var(--bg);stroke-width:3}
