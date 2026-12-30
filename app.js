@@ -375,9 +375,12 @@ const heartScale = (pts, rest) => {
   const vals = pts.map((p) => p[1]).concat(rest != null ? [rest] : []);
   return { lo: Math.max(30, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi: Math.ceil((Math.max(...vals) + 5) / 10) * 10 };
 };
-function meetingText(m) {
-  return m.peak == null ? "No readings from the watch" : `Up to ${m.peak[1]} bpm at ${clockOf(m.peak[0])}, average ${m.avg}`;
+// With no readings, say why (Stew, 30 Dec 2026): the watch had only synced to Garmin up to an earlier time.
+function meetingText(m, got) {
+  if (m.peak != null) return `Up to ${m.peak[1]} bpm at ${clockOf(m.peak[0])}, average ${m.avg}`;
+  return waitingOnWatch(m, got) ? `Watch synced only to ${clockOf(got.hr_until)}` : "No readings from the watch";
 }
+const waitingOnWatch = (m, got) => got?.hr_until != null && m.from > got.hr_until;
 // What a meeting is compared with: his usual daytime heart rate, else (an older server, or too few days) resting.
 const meetingRef = (got) => got.usual_day != null ? { bpm: got.usual_day, name: "usual daytime" } : { bpm: got.resting ?? null, name: "resting" };
 // A small line for the row: the meeting's own readings, on the same scale as its sheet.
@@ -398,11 +401,12 @@ function meetingsPanel(day) {
   const rows = got.meetings.map((m) => {
     const n = got.moments.filter((x) => x.event_id === m.id).length;
     return `<li><button class="sr-row h-meet" type="button" data-meeting="${esc(m.id)}">
-      <div class="sr-row-main">${esc(m.title)}<div class="sr-row-sub">${clockOf(m.from)} to ${clockOf(m.to)} · ${esc(meetingText(m))}${n ? ` · ${n} note${n > 1 ? "s" : ""}` : ""}</div></div>
+      <div class="sr-row-main">${esc(m.title)}<div class="sr-row-sub">${clockOf(m.from)} to ${clockOf(m.to)} · ${esc(meetingText(m, got))}${n ? ` · ${n} note${n > 1 ? "s" : ""}` : ""}</div></div>
       <span class="sr-row-end">${spark(m, base.bpm)}</span></button></li>`;
   }).join("");
   return `<section class="sr-panel" aria-label="Meetings and your heart rate">${head("meetings", "Meetings", base.bpm != null ? `${base.name} ${base.bpm} bpm` : "work calendar")}
-    <ul class="sr-list h-meets">${rows}</ul>${got.has_hr ? "" : `<p class="h-gauge-note">No heart rate from the watch for this day yet.</p>`}</section>`;
+    <ul class="sr-list h-meets">${rows}</ul>${!got.has_hr ? `<p class="h-gauge-note">No heart rate from the watch for this day yet. Open Garmin Connect on your phone to sync the watch; Health picks it up within about 3 hours.</p>`
+      : got.meetings.some((m) => waitingOnWatch(m, got)) ? `<p class="h-gauge-note">The watch has only synced to Garmin up to ${clockOf(got.hr_until)}. Open Garmin Connect on your phone to sync it; Health picks it up within about 3 hours.</p>` : ""}</section>`;
 }
 // --- Workouts from the watch (v1.13, Murmur 1.38) ---
 // A row opens a sheet with Garmin's figures for its kind, the route of an outdoor swim, walk or run,
@@ -481,7 +485,7 @@ function openMeeting(date, id, picked = null) {
   if (!m) return;
   const base = meetingRef(got), moments = got.moments.filter((x) => x.event_id === id);
   const from = Math.max(0, m.from - 15), to = Math.min(1440, m.to + 15);
-  let chart = `<p class="h-gauge-note">No heart rate from the watch for this meeting.</p>`;
+  let chart = `<p class="h-gauge-note">${waitingOnWatch(m, got) ? `The watch has only synced to Garmin up to ${clockOf(got.hr_until)}. Open Garmin Connect on your phone to sync it, then come back.` : "No heart rate from the watch for this meeting."}</p>`;
   if (m.pts.length) {
     const { lo, hi } = heartScale(m.pts, base.bpm);
     chart = dayChart({ id: "m-hr", pts: m.pts, lo, hi, ref: base.bpm, refLabel: base.bpm != null ? `${base.bpm}` : null, unit: "bpm", from, to, shade: [m.from, m.to],
