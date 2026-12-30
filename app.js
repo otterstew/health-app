@@ -1,4 +1,4 @@
-// Health v1.22: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.27: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
@@ -59,7 +59,7 @@ async function loadFoodDays() {
   } catch { /* the rings show "—" for Eat until it loads */ }
 }
 const eatenOn = (iso) => state.foodDays?.[iso] ?? (state.foodDaysFrom && iso >= state.foodDaysFrom && iso <= state.today ? 0 : null);
-const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?? null, goalsOf(state.profile));
+const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?? null, goalsOf(state.profile), stepsOn(iso)?.steps ?? null);
 
 function ringsPanel(day) {
   const r = ringsOn(day, day.date);
@@ -603,7 +603,7 @@ const noneYet = (what) => `<p class="sr-help">No ${what} in this range yet.</p>`
 const ringSeries = (from, to) => {
   const byDate = new Map(state.days.map((d) => [d.date, d]));
   const rows = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])); rows.push({ date: d, eat: state.foodDays?.[d] ?? null, move: day ? r.move : null, still: day ? r.still : null }); }
+  for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])); rows.push({ date: d, eat: state.foodDays?.[d] ?? null, move: day ? r.move : null, steps: stepsOn(d)?.steps ?? null, still: day ? r.still : null }); }
   return rows;
 };
 // A night's figure opened: where it sits in his range, then every night.
@@ -619,14 +619,15 @@ const CARDS = {
   rings(date, from) {
     const d = state.days.find((x) => x.date === date), r = ringsOn(d, date);
     const did = [...(d?.activities ?? []).map((a) => [KIND_NAMES[a.kind] ?? cap(a.kind), a.place || a.what || "", a.minutes]), ...(d?.meditation ? [["Meditation", d.meditation.teacher || "", d.meditation.minutes]] : [])];
-    const day = `${figsDl(r.map((x) => [`<i class="h-ringdot" style="background:var(--ring-${x.key})"></i>${x.label}`, x.value == null ? "—" : n0(x.value), `${x.goal != null ? `of ${n0(x.goal)} ` : ""}${x.unit}`]))}
+    const day = `${figsDl(r.map((x) => [`<i class="h-ringdot" style="background:var(--ring-${x.key})"></i>${x.label}`, x.value == null ? "—" : n0(x.value), `${x.goal != null ? `of ${n0(x.goal)} ` : ""}${x.unit}`]).toSpliced(2, 0, r[1].steps != null && [`<i class="h-ringdot" style="background:var(--ring-move)"></i>Steps`, n0(r[1].steps), `of ${n0(r[1].stepsGoal)}`]))}
       ${did.length ? `<ul class="sr-list h-did">${did.map(([k, sub, m]) => activityRow(k, sub, m)).join("")}</ul>` : `<p class="h-gauge-note">Nothing in your Journal for moving or sitting still.</p>`}
       <button type="button" class="sr-btn sr-btn-secondary" data-foodday="${date}">See the food</button>`;
     const rows = ringSeries(from, date);
     const one = (x) => { const s = daily(rows, x.key, from, date), f = facts(s, x.goal), over = x.key === "eat" && x.goal ? s.filter((p) => p.value > x.goal).length : 0;
-      return `<h3 class="h-sec">${{ eat: "Eaten, a day", move: "Moving, a day", still: "Meditation, a day" }[x.key]}</h3>` + (f ? chart({ id: `k-ring-${x.key}`, limit: x.goal, unit: x.unit, points: s.map((p) => ({ value: p.value, over: x.key === "eat" && x.goal && p.value > x.goal, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${n0(p.value)} ${x.unit}`}` })), labels: histLabels(s) })
-        + figsDl([["Average", n0(f.average), x.unit], x.goal && (x.key === "eat" ? ["Over the target", over, `of ${f.days} days`] : ["Goal closed", f.reached, `of ${f.days} days`])]) : `<p class="sr-help">Nothing logged in this range yet.</p>`); };
-    const hist = r.map(one).join("") + table(["Day", "Eaten", "Moving", "Still"], rows.filter((x) => x.eat != null || x.move != null || x.still != null).reverse().map((x) => [shortDay(x.date), x.eat == null ? null : `${n0(x.eat)} kcal`, x.move == null ? null : `${x.move} min`, x.still == null ? null : `${x.still} min`]));
+      return `<h3 class="h-sec">${{ eat: "Eaten, a day", move: "Moving, a day", steps: "Steps, a day", still: "Meditation, a day" }[x.key]}</h3>` + (f ? chart({ id: `k-ring-${x.key}`, limit: x.goal, unit: x.unit, points: s.map((p) => ({ value: p.value, over: x.key === "eat" && x.goal && p.value > x.goal, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${n0(p.value)} ${x.unit}`}` })), labels: histLabels(s) })
+        + figsDl([["Average", n0(f.average), x.unit], x.goal && (x.key === "eat" ? ["Over the target", over, `of ${f.days} days`] : [{ move: "Minutes reached", steps: "Steps reached" }[x.key] ?? "Goal closed", f.reached, `of ${f.days} days`])]) : `<p class="sr-help">Nothing logged in this range yet.</p>`); };
+    const goals = goalsOf(state.profile);
+    const hist = [r[0], r[1], { key: "steps", unit: "steps", goal: goals.steps }, r[2]].map(one).join("") + table(["Day", "Eaten", "Moving", "Steps", "Still"], rows.filter((x) => x.eat != null || x.move != null || x.steps != null || x.still != null).reverse().map((x) => [shortDay(x.date), x.eat == null ? null : `${n0(x.eat)} kcal`, x.move == null ? null : `${x.move} min`, x.steps == null ? null : n0(x.steps), x.still == null ? null : `${x.still} min`]));
     return { title: "Eat, move and still", day, histTitle: "Day by day", hist };
   },
   steps(date, from) {
@@ -2265,8 +2266,9 @@ function settingsView() {
       <p class="sr-help">An estimate (Mifflin–St Jeor), never below what your body burns at rest.</p>
     </section>
     <section class="sr-panel"><div class="sr-panel-head"><span>Daily rings</span></div>
-      <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts swims, classes, walks and runs; Still counts meditation.</p>
-      <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts the minutes of your stretches, walks, swims and classes, or your steps, and closes when either goal is reached. Still counts meditation.</p>
+      <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-steps", "Move, steps a day", p.steps_goal ?? GOAL_DEFAULTS.steps)}</div>
+      <div class="h-two">${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
     </section>
     <section class="sr-panel"><div class="sr-panel-head"><span>Steps, workouts and sleep from your phone and watch</span></div>
       <p class="sr-help" style="margin:0 0 var(--s3)">Android keeps these in Health Connect, which only an app can read. Garmin Connect and iFit write to it; Murmur reads your daily steps, workouts and nights, and sends them here. Each workout becomes a line in that day's Journal and counts towards Move. On the phone, with Murmur installed, tap this once, then allow Steps, Exercise and Sleep in its Settings.</p>
@@ -2284,7 +2286,7 @@ function lastSteps() {
 function readSettings() {
   const v = (id) => document.getElementById(id)?.value ?? "";
   const n = (id) => (v(id) === "" ? null : Number(v(id)));
-  return { sex: v("s-sex") || null, birth_year: n("s-by"), birth_month: n("s-bm"), height_cm: n("s-h"), weight_kg: n("s-w"), activity: v("s-act") || null, goal: v("s-goal") || null, own_target: n("s-own"), move_goal: n("s-move"), still_goal: n("s-still") };
+  return { sex: v("s-sex") || null, birth_year: n("s-by"), birth_month: n("s-bm"), height_cm: n("s-h"), weight_kg: n("s-w"), activity: v("s-act") || null, goal: v("s-goal") || null, own_target: n("s-own"), move_goal: n("s-move"), steps_goal: n("s-steps"), still_goal: n("s-still") };
 }
 function showTarget() {
   const t = calorieTarget(readSettings(), state.today);
