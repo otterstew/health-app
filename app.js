@@ -1956,7 +1956,8 @@ function recipeView(r) {
   const started = c.step > 0 || c.timers.length;
   return `<article class="h-rec"><div class="h-rectop">${pic}<a class="h-act-b" id="r-back" href="#recipes" aria-label="Back to Recipes">${PREV}</a><button type="button" class="h-act-b" id="r-edit" aria-label="Edit this recipe">${R_ICONS.edit}</button></div>
     <div class="h-recbody"><div class="h-recside"><h1 class="h-recipename">${esc(plainName(r.name))}</h1>${facts}
-    <div class="h-recgo">${steps.length ? `<a class="sr-btn sr-btn-primary" href="#cook&${r.id}">${started ? "Carry on cooking" : "Start cooking"}</a>` : ""}<button type="button" class="sr-btn sr-btn-${steps.length ? "quiet" : "primary"}" id="r-log">Log a serving</button></div>${ings}</div>${method}</div></article>`;
+    <div class="h-recgo">${steps.length ? `<a class="sr-btn sr-btn-primary" href="#cook&${r.id}">${started ? "Carry on cooking" : "Start cooking"}</a>` : ""}<button type="button" class="sr-btn sr-btn-${steps.length ? "quiet" : "primary"}" id="r-log">Log a serving</button></div>${ings}</div>${method}</div>
+    <button type="button" class="sr-btn sr-btn-quiet h-recdel" id="r-delete">Delete this recipe</button></article>`;
 }
 const asked = new Set(), fetching = new Set();
 async function fetchMethod(r) {
@@ -2051,7 +2052,7 @@ function wireRecipes() {
   // Drawing again replaces the button that was pressed; the keyboard's place is put back on its new copy.
   const same = (id, f) => on(id, () => { f(); save(); document.getElementById(id)?.focus(); });
   on("r-log", () => { food.date === state.today ? openAmount({ recipe: r }) : loadFood(state.today).then(() => openAmount({ recipe: r })); });
-  on("r-edit", () => openRecipeEdit(r)); on("r-method", () => openRecipeEdit(r, "steps"));
+  on("r-edit", () => openRecipeEdit(r)); on("r-delete", () => openRecipeDelete(r)); on("r-method", () => openRecipeEdit(r, "steps"));
   same("r-serv-less", () => { c.servings = Math.max(1, c.servings - 1); }); same("r-serv-more", () => { c.servings = Math.min(100, c.servings + 1); });
   $app.querySelectorAll("[data-got]").forEach((b) => b.addEventListener("click", () => {
     const i = Number(b.dataset.got), had = c.got.includes(i);
@@ -2137,6 +2138,26 @@ function openRecipePhoto() {
   form.addEventListener("submit", (e) => { e.preventDefault(); busy(form, async () => { const { draft } = await send("POST", "/recipes/read", { images }); if (form.isConnected && !sheet.hidden) openRecipeEdit(draft); }); });
 }
 
+/** Deleting asks once. What was logged from it keeps its name and figures (the database clears the link). */
+function openRecipeDelete(r) {
+  showSheet(`${sheetHead("Delete this recipe?")}<p style="margin:0">${esc(plainName(r.name))} will be gone for good. Days you've already logged keep it.</p>
+    <p class="sr-error" id="rd-error" role="alert" hidden></p>
+    <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="sheet-close">Keep it</button><button type="button" class="sr-btn sr-btn-danger" id="rd-delete">Delete recipe</button></div>`);
+  const b = sheet.querySelector("#rd-delete"), err = sheet.querySelector("#rd-error");
+  sheet.querySelector("#sheet-close").focus();
+  b.addEventListener("click", async () => {
+    b.setAttribute("aria-busy", "true"); b.disabled = true; err.hidden = true;
+    try { await send("DELETE", `/recipes/${r.id}`); } catch (x) { err.textContent = x.message; err.hidden = false; b.removeAttribute("aria-busy"); b.disabled = false; return; }
+    food.recipes = food.recipes.filter((x) => x.id !== r.id);
+    for (const rows of [food.log, food.past]) for (const x of rows ?? []) if (x.recipe_id === r.id) x.recipe_id = null;
+    if (cooks[r.id]) { delete cooks[r.id]; store.setItem("health.cook", JSON.stringify(cooks)); }
+    if (b.isConnected) closeSheet();
+    toast(`Deleted ${plainName(r.name)}.`);
+    // Replaced, not added, so the phone's Back doesn't land on the page of a recipe that has gone.
+    if (hashId() === r.id) location.replace("#recipes"); else render();
+  });
+}
+
 /** Check a draft before saving it, or edit a saved recipe (one with an id). */
 function openRecipeEdit(r, focus = null) {
   const p = r.per_serving ?? {}, lines = (a) => esc((a ?? []).join("\n"));
@@ -2151,10 +2172,7 @@ function openRecipeEdit(r, focus = null) {
     ${r.id ? `<button type="button" class="sr-btn sr-btn-quiet h-forget" id="re-forget">Delete this recipe</button>` : ""}</form>`);
   const form = sheet.querySelector("#re"), v = (id) => form.querySelector(id).value;
   form.querySelector(focus === "steps" ? "#re-steps" : "#re-name").focus(); if (!focus) sheet.scrollTop = 0;
-  form.querySelector("#re-forget")?.addEventListener("click", async () => {
-    if (!confirm(`Delete ${plainName(r.name)}? Days you've already logged keep it.`)) return;
-    try { await send("DELETE", `/recipes/${r.id}`); food.recipes = food.recipes.filter((x) => x.id !== r.id); closeSheet(); toast(`Deleted ${plainName(r.name)}.`); location.hash = "#recipes"; } catch (x) { toast(x.message); }
-  });
+  form.querySelector("#re-forget")?.addEventListener("click", () => openRecipeDelete(r));
   form.addEventListener("submit", (e) => { e.preventDefault(); busy(form, async () => {
     const n = (id) => v(id).trim().replace(",", "."), split = (id) => v(id).split("\n").map((x) => x.trim()).filter(Boolean);
     for (const [id, words] of [["#re-serv", "Serves"], ["#re-kcal", "kcal"], ["#re-fat", "Fat"]]) if (n(id) && !(Number(n(id)) >= 0)) throw new Error(`${words} as a number, like 4.`);
