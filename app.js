@@ -1,4 +1,4 @@
-// Health v1.32: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
+// Health v1.33: day cards, rings, from the Open Brain Journal, logging back into it, food, trends and steps.
 import { hoursText, formatDate, shortDate, morningRows } from "./lib/view.js";
 import { ACTIVITY, GOALS, calorieTarget } from "./lib/target.js";
 import { RANGES, weekly, daily, summary, daysOver, rangeFrom, shortDay, addDays } from "./lib/trends.js";
@@ -8,7 +8,7 @@ import { screenFigures, heartOf, MAP_STYLES, mapView, pairActivities, sectionSta
 import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nightAfter, NIGHTS_NEEDED, settle, sitFigures, stripOf, swimAround, timesOf, zoneFloors, zoneMinutes } from "./lib/activities.js";
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { NUTRIENTS, MEALS, forGrams, forServings, addUp, dayLimits, status, leaves, amountText, byMeal, mealFor, portionText, portionsOf, gramsFor, perPiece, PORTION_NAMES, splitPlan, checkDigitOk, amountChoices, defaultChoice, choiceFor, pastItems, againAs, pastMeals, plainName, count } from "./lib/food.js";
-import { HABITS, rewardsOf, weeksOf, daysText, habitsIn, startOf } from "./lib/habits.js";
+import { HABITS, rewardsOf, weeksOf, daysText, habitsIn, startOf, habitsDone } from "./lib/habits.js";
 import { PHASE_DAYS, betterOf, classWords, loopUrl, nextPhase, phaseDays, phaseOf, resultOf, videoFor } from "./lib/routine.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
@@ -25,7 +25,7 @@ if (hash.get("connect")) {
   history.replaceState(null, "", location.pathname + "#today");
 }
 
-let state = { days: [], photos: {}, steps: {}, sleeps: {}, wellness: {}, detail: {}, workouts: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true, foodDays: {}, foodDaysFrom: null };
+let state = { days: [], photos: {}, steps: {}, sleeps: {}, wellness: {}, detail: {}, workouts: {}, totals: null, profile: {}, today: localToday(), index: 0, error: null, loading: true };
 try { const c = JSON.parse(store.getItem("health.cache") || "null"); if (c) state = { ...state, ...c, photos: {}, loading: true }; } catch {}
 
 function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Jersey" }).format(new Date()); }
@@ -42,29 +42,20 @@ async function load() {
     const body = await r.json();
     state = { ...state, habits: null, routines: null, ...body, loading: false, error: null, index: Math.min(state.index, Math.max(0, body.days.length - 1)) };
     store.setItem("health.cache", JSON.stringify({ habits: body.habits ?? null, routines: body.routines ?? null, days: body.days, steps: body.steps ?? {}, sleeps: body.sleeps ?? {}, wellness: body.wellness ?? {}, detail: body.detail ?? {}, workouts: body.workouts ?? {}, totals: body.totals, profile: body.profile }));
-    loadFoodDays();
   } catch (e) {
     state = { ...state, loading: false, error: e.code || "offline" };
   }
   render();
 }
 
-// Each day's calories eaten, for the Eat ring and its opened card (whose longest range is 3 months).
-async function loadFoodDays() {
-  const from = plusDays(state.today, -91);
-  try {
-    const { days } = await send("GET", `/food/days?from=${from}`);
-    state.foodDays = Object.fromEntries(days.map((d) => [d.date, d.kcal ?? 0])); state.foodDaysFrom = from;
-    if (currentTab() === "today") render();
-  } catch { /* the rings show "—" for Eat until it loads */ }
-}
-const eatenOn = (iso) => state.foodDays?.[iso] ?? (state.foodDaysFrom && iso >= state.foodDaysFrom && iso <= state.today ? 0 : null);
-const ringsOn = (day, iso) => dayRings(day, eatenOn(iso), foodTarget()?.target ?? null, goalsOf(state.profile), stepsOn(iso)?.steps ?? null);
+// The day's habits done and how many there were, for the Habits ring; null without a score or before they began (26 Dec 2026).
+const habitsOn = (iso) => (state.habits && iso <= state.today ? habitsDone(state.habits, iso) : null);
+const ringsOn = (day, iso) => dayRings(day, habitsOn(iso), goalsOf(state.profile), stepsOn(iso)?.steps ?? null);
 
 function ringsPanel(day) {
   const r = ringsOn(day, day.date);
-  return `<section class="sr-panel h-card h-rings" data-wash="teal" data-card="rings" aria-label="Eat, move and still"><button type="button" class="h-open" data-card="rings" aria-label="Open eat, move and still">${NEXT}</button><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
-    `<a href="#${x.key === "eat" ? "food" : "moves"}" class="h-ringkey"><i style="background:var(--ring-${x.key})"></i><b>${x.label}</b><span ${x.over ? 'data-state="over"' : ""}>${esc(ringText(x))}</span></a>`).join("")}</div></div></section>`;
+  return `<section class="sr-panel h-card h-rings" data-wash="teal" data-card="rings" aria-label="Habits, move and still"><button type="button" class="h-open" data-card="rings" aria-label="Open habits, move and still">${NEXT}</button><div class="h-ringgrid">${ringSvg(r)}<div class="h-ringlegend">${r.map((x) =>
+    `<a href="#${x.key === "habits" ? "habits" : "moves"}" class="h-ringkey"><i style="background:var(--ring-${x.key})"></i><b>${x.label}</b><span>${esc(ringText(x))}</span></a>`).join("")}</div></div></section>`;
 }
 
 function weekPanel(day) {
@@ -629,11 +620,11 @@ const hourTable = (pts, unit) => table(["Hour", "Lowest", "Average", "Highest"],
 const historyTable = (head, series, fmt) => table(head, series.filter((p) => p.value != null).reverse().map((p) => [shortDay(p.date), fmt(p.value)]));
 const noneYet = (what) => `<p class="sr-help">No ${what} in this range yet.</p>`;
 
-// What is behind the rings: the day's own activities and meals, then each ring's days against its goal.
+// What is behind the rings: the day's own activities, then each ring's days against its goal.
 const ringSeries = (from, to) => {
   const byDate = new Map(state.days.map((d) => [d.date, d]));
   const rows = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])); rows.push({ date: d, eat: state.foodDays?.[d] ?? null, move: day ? r.move : null, steps: stepsOn(d)?.steps ?? null, still: day ? r.still : null }); }
+  for (let d = from; d <= to; d = addDays(d, 1)) { const day = byDate.get(d), r = Object.fromEntries(ringsOn(day, d).map((x) => [x.key, x.value])), h = habitsOn(d); rows.push({ date: d, habits: h?.done ?? null, habitsOf: h?.of ?? null, move: day ? r.move : null, steps: stepsOn(d)?.steps ?? null, still: day ? r.still : null }); }
   return rows;
 };
 // A night's figure opened: where it sits in his range, then every night.
@@ -651,14 +642,14 @@ const CARDS = {
     const did = [...(d?.activities ?? []).map((a) => [KIND_NAMES[a.kind] ?? cap(a.kind), a.place || a.what || "", a.minutes]), ...(d?.meditation ? [["Meditation", d.meditation.teacher || "", d.meditation.minutes]] : [])];
     const day = `${figsDl(r.map((x) => [`<i class="h-ringdot" style="background:var(--ring-${x.key})"></i>${x.label}`, x.value == null ? "—" : n0(x.value), `${x.goal != null ? `of ${n0(x.goal)} ` : ""}${x.unit}`]).toSpliced(2, 0, r[1].steps != null && [`<i class="h-ringdot" style="background:var(--ring-move)"></i>Steps`, n0(r[1].steps), `of ${n0(r[1].stepsGoal)}`]))}
       ${did.length ? `<ul class="sr-list h-did">${did.map(([k, sub, m]) => activityRow(k, sub, m)).join("")}</ul>` : `<p class="h-gauge-note">Nothing in your Journal for moving or sitting still.</p>`}
-      <button type="button" class="sr-btn sr-btn-secondary" data-foodday="${date}">See the food</button>`;
-    const rows = ringSeries(from, date);
-    const one = (x) => { const s = daily(rows, x.key, from, date), f = facts(s, x.goal), over = x.key === "eat" && x.goal ? s.filter((p) => p.value > x.goal).length : 0;
-      return `<h3 class="h-sec">${{ eat: "Eaten, a day", move: "Moving, a day", steps: "Steps, a day", still: "Meditation, a day" }[x.key]}</h3>` + (f ? chart({ id: `k-ring-${x.key}`, limit: x.goal, unit: x.unit, points: s.map((p) => ({ value: p.value, over: x.key === "eat" && x.goal && p.value > x.goal, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${n0(p.value)} ${x.unit}`}` })), labels: histLabels(s) })
-        + figsDl([["Average", n0(f.average), x.unit], x.goal && (x.key === "eat" ? ["Over the target", over, `of ${f.days} days`] : [{ move: "Minutes reached", steps: "Steps reached" }[x.key] ?? "Goal closed", f.reached, `of ${f.days} days`])]) : `<p class="sr-help">Nothing logged in this range yet.</p>`); };
+      ${state.habits ? `<a class="sr-btn sr-btn-secondary" href="#habits" data-tohabits>See your habits</a>` : ""}`;
+    const rows = ringSeries(from, date), ofOn = (d) => rows.find((x) => x.date === d)?.habitsOf;
+    const one = (x) => { const s = daily(rows, x.key, from, date), f = facts(s, x.goal), isHabits = x.key === "habits";
+      return `<h3 class="h-sec">${{ habits: "Habits done, a day", move: "Moving, a day", steps: "Steps, a day", still: "Meditation, a day" }[x.key]}</h3>` + (f ? chart({ id: `k-ring-${x.key}`, limit: x.goal, unit: x.unit, points: s.map((p) => ({ value: p.value, tip: `${shortDay(p.date)}: ${p.value == null ? "nothing logged" : `${n0(p.value)} ${isHabits ? `of ${ofOn(p.date)} ` : ""}${x.unit}`}` })), labels: histLabels(s) })
+        + figsDl([["Average", isHabits ? Math.round(f.average * 10) / 10 : n0(f.average), x.unit], x.goal && (isHabits ? ["All done", s.filter((p) => p.value != null && p.value === ofOn(p.date)).length, `of ${f.days} days`] : [{ move: "Minutes reached", steps: "Steps reached" }[x.key] ?? "Goal closed", f.reached, `of ${f.days} days`])]) : `<p class="sr-help">Nothing logged in this range yet.</p>`); };
     const goals = goalsOf(state.profile);
-    const hist = [r[0], r[1], { key: "steps", unit: "steps", goal: goals.steps }, r[2]].map(one).join("") + table(["Day", "Eaten", "Moving", "Steps", "Still"], rows.filter((x) => x.eat != null || x.move != null || x.steps != null || x.still != null).reverse().map((x) => [shortDay(x.date), x.eat == null ? null : `${n0(x.eat)} kcal`, x.move == null ? null : `${x.move} min`, x.steps == null ? null : n0(x.steps), x.still == null ? null : `${x.still} min`]));
-    return { title: "Eat, move and still", day, histTitle: "Day by day", hist };
+    const hist = [r[0], r[1], { key: "steps", unit: "steps", goal: goals.steps }, r[2]].map(one).join("") + table(["Day", "Habits", "Moving", "Steps", "Still"], rows.filter((x) => x.habits != null || x.move != null || x.steps != null || x.still != null).reverse().map((x) => [shortDay(x.date), x.habits == null ? null : `${x.habits} of ${x.habitsOf}`, x.move == null ? null : `${x.move} min`, x.steps == null ? null : n0(x.steps), x.still == null ? null : `${x.still} min`]));
+    return { title: "Habits, move and still", day, histTitle: "Day by day", hist };
   },
   steps(date, from) {
     const st = stepsOn(date), goal = state.wellness?.[date]?.steps_goal ?? latestGoal("steps_goal", date);
@@ -786,7 +777,7 @@ function openCard(key, date) {
   sheet.classList.add("h-big");
   wireDayCharts(sheet);
   wireBarCharts(sheet);
-  sheet.querySelector("[data-foodday]")?.addEventListener("click", (e) => { closeSheet(); location.hash = "#food"; loadFood(e.currentTarget.dataset.foodday); });
+  sheet.querySelector("[data-tohabits]")?.addEventListener("click", () => closeSheet());
   sheet.querySelectorAll("[data-cday]").forEach((b) => b.addEventListener("click", () => openCard(key, b.dataset.cday)));
   sheet.querySelectorAll("[data-crange]").forEach((b) => b.addEventListener("click", () => {
     cardRange.id = b.dataset.crange; store.setItem("health.cardRange", cardRange.id);
@@ -1230,7 +1221,7 @@ const g = (n) => (n == null ? "—" : `${Math.round(n * 10) / 10} g`);
 
 async function loadFood(date = food.date || state.today) {
   food.date = date; food.loading = true;
-  try { Object.assign(food, await send("GET", `/food?date=${date}`), { loading: false, error: null }); loadFoodDays(); }
+  try { Object.assign(food, await send("GET", `/food?date=${date}`), { loading: false, error: null }); }
   catch (x) { food.loading = false; food.error = x.message; }
   if (["food", "recipes", "cook"].includes(currentTab())) render();
 }
@@ -1301,7 +1292,7 @@ function openItem(i) {
     <div class="h-actions"><button type="button" class="sr-btn sr-btn-quiet" id="i-remove">Remove it</button>${i.planned && !ahead ? `<button type="button" class="sr-btn sr-btn-primary" id="i-ate">Ate it</button>` : `<button type="button" class="sr-btn sr-btn-secondary" id="sheet-close">Close</button>`}</div>`);
   const act = (id, run) => q(id)?.addEventListener("click", async (e) => {
     const b = e.currentTarget; b.setAttribute("aria-busy", "true");
-    try { const said = await run(); closeSheet(); render(); toast(said); loadFoodDays(); }
+    try { const said = await run(); closeSheet(); render(); toast(said); }
     catch (x) { b.removeAttribute("aria-busy"); q("#i-error").textContent = x.message; q("#i-error").hidden = false; }
   });
   act("#i-remove", async () => { await send("DELETE", `/food/log/${i.id}`); food.log = food.log.filter((x) => x.id !== i.id); return `Removed ${plainName(i.name)}.`; });
@@ -1448,7 +1439,7 @@ function openAdd(meal = defaultMeal(), list = "recent") {
     try {
       const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, ...u.body });
       food.log.push(item); render(); b.textContent = "✓"; b.disabled = true; b.removeAttribute("aria-busy");
-      toast(`${ahead ? "Planned" : "Added"} ${x.name} to ${mealLabel(meal)}.`); loadFoodDays();
+      toast(`${ahead ? "Planned" : "Added"} ${x.name} to ${mealLabel(meal)}.`);
     } catch (x2) { b.removeAttribute("aria-busy"); toast(x2.message); }
   }));
   q("#q-form").addEventListener("submit", async (e) => {
@@ -1517,7 +1508,7 @@ async function addAgain(b, p, meal) {
   try {
     const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, again: p.id });
     food.log.push(item); render(); b.textContent = "✓"; b.disabled = true; b.removeAttribute("aria-busy");
-    toast(`${ahead ? "Planned" : "Added"} ${p.name} to ${mealLabel(meal)}.`); loadFoodDays();
+    toast(`${ahead ? "Planned" : "Added"} ${p.name} to ${mealLabel(meal)}.`);
   } catch (x) { b.removeAttribute("aria-busy"); toast(x.message); }
 }
 
@@ -1582,7 +1573,7 @@ function openQuick(meal) {
     e.submitter?.setAttribute("aria-busy", "true");
     try {
       const { item } = await send("POST", "/food/log", { date: food.date, meal, planned: ahead, quick: { name: q("#qk-name").value.trim(), kcal, fat: fatV === "" ? null : Number(fatV.replace(",", ".")) } });
-      food.log.push(item); closeSheet(); toast(`${ahead ? "Planned" : "Logged"} ${item.name}.`); render(); loadFoodDays();
+      food.log.push(item); closeSheet(); toast(`${ahead ? "Planned" : "Logged"} ${item.name}.`); render();
     } catch (x) { err.textContent = x.message; err.hidden = false; e.submitter?.removeAttribute("aria-busy"); }
   });
   q("#qk-kcal").focus();
@@ -2359,7 +2350,7 @@ function settingsView() {
       <p class="sr-help">An estimate (Mifflin–St Jeor), never below what your body burns at rest.</p>
     </section>
     <section class="sr-panel"><div class="sr-panel-head"><span>Daily rings</span></div>
-      <p class="sr-help" style="margin:0 0 var(--s3)">Eat follows your calorie target. Move counts the minutes of your stretches, walks, swims and classes, or your steps, and closes when either goal is reached. Still counts meditation.</p>
+      <p class="sr-help" style="margin:0 0 var(--s3)">Habits fills as you tick off the day's habits, a tiny version included, and closes when all are done. Move counts the minutes of your stretches, walks, swims and classes, or your steps, and closes when either goal is reached. Still counts meditation.</p>
       <div class="h-two">${num("s-move", "Move, minutes a day", p.move_goal ?? GOAL_DEFAULTS.move)}${num("s-steps", "Move, steps a day", p.steps_goal ?? GOAL_DEFAULTS.steps)}</div>
       <div class="h-two">${num("s-still", "Still, minutes a day", p.still_goal ?? GOAL_DEFAULTS.still)}</div>
     </section>

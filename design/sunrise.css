@@ -12,7 +12,7 @@
   --teal:light-dark(#0e6b6a,#4fc1b8); --blue:light-dark(#2563d9,#6ea0ff); --violet:light-dark(#6a3fd0,#a98bff);
   --mark:var(--accent); --mark-soft:var(--accent-soft); /* a chart's line and its fill: the panel's own hue where it has a wash */
   --sand:light-dark(#c99a1e,#d9b04a); --sand-ink:light-dark(#7d5c00,#d9b04a);
-  --ring-eat:light-dark(#146c3d,#4fcf86); --ring-move:light-dark(#2563d9,#6ea0ff); --ring-still:light-dark(#b34d08,#ff9d4d);
+  --ring-habits:light-dark(#146c3d,#4fcf86); --ring-move:light-dark(#2563d9,#6ea0ff); --ring-still:light-dark(#b34d08,#ff9d4d);
   --ring-track:light-dark(rgb(19 32 42 / .11),rgb(226 235 235 / .14));
   --route:light-dark(#dd5a2b,#ff8a5c); --map:light-dark(#e8edec,#18262c); --map-btn:light-dark(#2b3a43,#e2ebeb); --on-map-btn:light-dark(#ffffff,#13202a);
   --photo-ink:#ffffff; --photo-scrim:rgba(12,18,22,.6);
