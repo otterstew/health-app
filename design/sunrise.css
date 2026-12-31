@@ -37,9 +37,9 @@
 .sr-appbar h1{font:700 var(--t-2xl)/1.1 var(--font-ui);letter-spacing:-.02em;margin:0}
 
 /* Photo hero: the day's sunrise photo, edge to edge */
-.sr-hero{position:relative;min-height:300px;border-radius:0 0 var(--r-lg) var(--r-lg);overflow:hidden;background:var(--dawn) center/cover;color:var(--photo-ink)}
+.sr-hero{position:relative;min-height:calc(180px + env(safe-area-inset-top));overflow:hidden;background:var(--dawn) center/cover;color:var(--photo-ink)}
 .sr-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.sr-hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,rgba(8,14,18,.7))}
+.sr-hero::after{content:"";position:absolute;inset:15% 0 0;background:linear-gradient(transparent,rgba(8,14,18,.5) 55%,rgba(8,14,18,.72))}
 .sr-hero-text{position:absolute;left:var(--s4);right:var(--s4);bottom:var(--s5);z-index:1}
 .sr-hero-date{font-size:var(--t-sm);opacity:.92}
 .sr-hero-title{font:700 var(--t-hero)/1.05 var(--font-ui);margin:var(--s1) 0 var(--s2);text-shadow:0 1px 8px rgba(0,0,0,.35)}

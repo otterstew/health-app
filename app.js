@@ -145,7 +145,7 @@ function stat(v, unit, label) {
 
 function todayView() {
   if (state.loading && !state.days.length) {
-    return `<div class="sr-hero sr-skel" style="border-radius:0 0 var(--r-lg) var(--r-lg)"></div><div class="h-body"><div class="sr-skel" style="height:24px;width:70%"></div><div class="sr-skel" style="height:72px"></div></div>`;
+    return `<div class="sr-hero sr-skel"></div><div class="h-body"><div class="sr-skel" style="height:24px;width:70%"></div><div class="sr-skel" style="height:72px"></div></div>`;
   }
   if (state.error === "nokey" || state.error === "badkey") {
     return `<div class="h-body"><div class="sr-panel sr-empty"><div class="sr-display">Connect this device</div>${state.error === "badkey" ? "The saved key was refused. " : ""}Open your connect link once and your Journal days appear here.</div></div>`;
