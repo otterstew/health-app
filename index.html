@@ -89,39 +89,19 @@
 .h-link{color:var(--accent);font-weight:600}
 .h-daynav{display:flex;align-items:center;gap:var(--s1);font-weight:600;font-size:var(--t-sm)}
 .h-daynav .sr-btn{min-width:var(--tap);padding:0}
-.h-left{margin:var(--s2) 0 var(--s3);font-size:var(--t-sm);color:var(--ink-2)}
-.h-left[data-state="over"]{color:var(--warn);font-weight:600}
-.h-fatline{display:flex;justify-content:space-between;margin:var(--s2) 0 var(--s1);font-weight:600}
-.h-fatline small{font-weight:400;color:var(--ink-2)}
 .h-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:var(--s3);margin:var(--s4) 0 0}
 .h-figs dt{font-size:var(--t-xs);color:var(--ink-2)} .h-figs dd{margin:0;font-weight:700}
 .h-figs dd small{font-weight:400;color:var(--ink-2);font-size:var(--t-xs)}
 .h-figs [data-state="over"] dd{color:var(--warn)}
-.h-foodacts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
-.h-foodacts .sr-btn-primary,.h-foodacts a{grid-column:1/-1}
-.h-mealhead{display:flex;justify-content:space-between;font-weight:600;margin:0 var(--s1) var(--s2)}
-.h-mealhead span+span{color:var(--ink-2);font-weight:400}
 .h-x{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border:0;background:none;color:var(--ink-2);font-size:var(--t-lg);border-radius:50%;cursor:pointer;text-decoration:none}
 .h-x:hover{background:var(--accent-soft);color:var(--accent)}
 .sr-row[data-planned] .sr-row-main{color:var(--ink-2)}
 .sr-row[data-planned] .sr-row-end{color:var(--ink-2)}
-.h-addportion{padding-left:0;padding-right:0;margin:0 0 var(--s3);font-size:var(--t-sm)}
 .h-rowbtn{all:unset;display:flex;flex:1;min-width:0;cursor:pointer;min-height:var(--tap);align-items:center}
 .h-rowbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
-.h-scan{position:relative}
-.h-scan video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r-md);background:var(--surface-2);display:block}
 .h-scanframe{position:absolute;left:12%;right:12%;top:30%;bottom:30%;border:3px solid var(--photo-ink);border-radius:var(--r-sm);box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
-.h-scan{border-radius:var(--r-md);overflow:hidden}
-.h-torch{position:absolute;right:var(--s3);bottom:var(--s3);min-height:var(--tap)}
-.h-torch[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
-.h-howmuch{border:0;margin:0 0 var(--s4);padding:0}
-.h-howmuch legend{font-weight:600;margin-bottom:var(--s2);padding:0}
-.h-choices{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
-.h-choices .sr-btn{min-height:var(--tap);justify-content:center;text-align:center;padding:var(--s2) var(--s3);white-space:normal;line-height:1.2}
-.h-choices .sr-btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .h-chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:calc(-1 * var(--s2)) 0 var(--s4)}
 .h-before{background:var(--surface-2);margin-bottom:var(--s4)}
-.h-bigtwo{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .h-chart{display:block;width:100%;height:auto;overflow:visible}
 .h-bar{fill:var(--mark)} .h-bar.over{fill:var(--warn)}
 .h-dot{fill:var(--mark);stroke:var(--surface);stroke-width:2}
@@ -397,24 +377,7 @@ p.h-sum{display:block;text-align:left}
 .h-stgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer} .h-stgo b{font-weight:600} .h-stphase{margin-top:var(--s4)} .h-stphase .h-hdone{margin:0} .h-stphase p{margin:var(--s1) 0 0}
 /* The Mac (v1.19): sections down the left, the day as a dashboard of even cards across the width. */
 /* Food (v1.32): one number, what he's had, and one place to add more. No boxes. */
-.h-food{gap:var(--s3)} .h-kcal{display:block;width:100%;padding:var(--s2) var(--s1);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--r-md)}
-.h-kcal b{display:block;font-size:76px;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums} .h-kcal>span{display:block;font-size:var(--t-lg);margin-top:2px} .h-kcal .sr-meter{margin:var(--s4) 0 var(--s2)} .h-kcal small{font-size:var(--t-sm);color:var(--ink-2)} .h-kcal[data-state="over"]>b,.h-kcal[data-state="over"]>span{color:var(--warn)}
-.h-had{list-style:none;margin:0;padding:0} .h-had>li>button{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);width:100%;min-height:56px;padding:var(--s2) var(--s1);border:0;border-radius:var(--r-sm);background:none;color:inherit;font:400 var(--t-md)/1.35 var(--font-ui);text-align:left;cursor:pointer}
-.h-had-what{min-width:0;overflow-wrap:anywhere} .h-had small{display:block;font-size:var(--t-sm);color:var(--ink-2)} .h-had b{font-variant-numeric:tabular-nums} .h-had [data-planned] b{font-weight:400;color:var(--ink-2)}
-.h-had [data-off] .h-had-what>span{text-decoration:line-through;color:var(--ink-2)} .h-none{margin:var(--s2) var(--s1)}
-.h-foodlinks{display:flex;flex-wrap:wrap;justify-content:space-between;margin:0 calc(-1 * var(--s2))} .h-foodlinks .sr-btn{padding-inline:var(--s3)}
-.h-ask{position:fixed;z-index:5;left:max(var(--s4),calc(50vw - 240px + var(--s4)));right:max(var(--s4),calc(50vw - 240px + var(--s4)));bottom:calc(72px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;align-items:flex-end;gap:var(--s2);padding:var(--s2) var(--s2) var(--s2) var(--s4);background:var(--panel);border-radius:22px;outline:1px solid var(--line)}
-.h-ask:focus-within{outline:3px solid var(--accent)} .h-ask textarea{flex:1;min-width:0;max-height:140px;box-sizing:border-box;padding:10px 0;border:0;outline:none;resize:none;background:none;color:var(--ink);font:400 var(--t-md)/1.5 var(--font-ui)} .h-ask textarea::placeholder{color:var(--ink-2);opacity:1}
-.h-ask button{flex:none;width:var(--tap);height:var(--tap);border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
-@media (max-width:1199px){.h-onfood .sr-fab{display:none}}
 /* A guess, from words or a photo, to check before it's added. */
-.h-guesstop[data-photo]{position:relative;margin:calc(-1 * var(--s8)) calc(-1 * var(--pad-x)) 0;height:270px} .h-guesstop img{width:100%;height:100%;object-fit:cover;display:block;-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent)}
-.h-big .h-guesstop[data-photo] .h-sheethead{position:absolute;inset:0 0 auto;margin:0;padding:var(--s4) var(--pad-x);background:none} .h-guesstop[data-photo] h2{opacity:0} .h-guesstop[data-photo] .h-sheetx{background:var(--map-btn);color:var(--on-map-btn)}
-.h-guesstop:not([data-photo]) h2{font-size:var(--t-md);font-weight:600;color:var(--ink-2)}
-.h-said{margin:0 0 var(--s4);font-size:var(--t-xl);line-height:1.3;font-weight:600;letter-spacing:-.015em;overflow-wrap:anywhere} .h-guesswait{display:grid;gap:var(--s4);padding:var(--s4) 0}
-.h-guessedit{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:0 var(--s3);padding:0 var(--s1) var(--s3)} .h-guessedit .sr-btn{grid-column:1/-1}
-.h-guesssum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s3);margin:var(--s4) 0 var(--s1);font-size:var(--t-lg)} .h-guesssum span{font-size:var(--t-md);color:var(--ink-2)} .h-guesssum [data-state="over"]{color:var(--warn)}
-.h-guessmeal{display:flex;align-items:center;gap:var(--s3);margin:var(--s4) 0} .h-guessmeal .sr-select{flex:1} .h-guessgo{width:100%;min-height:52px}
 /* A recipe (v1.32): the picture, a big serif name, then plain lines. No boxes. */
 .h-rectop{position:relative;min-height:calc(var(--tap) + 2 * var(--s4) + env(safe-area-inset-top))} .h-recpic{height:300px;overflow:hidden} .h-recpic img{width:100%;height:100%;object-fit:cover;display:block}
 #r-back{left:var(--s4)} #r-edit{right:var(--s4)} .h-rectop:not(:has(.h-recpic)) .h-act-b{background:none;color:var(--ink)}
@@ -424,7 +387,6 @@ p.h-sum{display:block;text-align:left}
 .h-recdel{display:block;min-height:var(--tap);margin:0 auto var(--s8);color:var(--ink-2)} .h-recgo{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s5)} .h-recgo .sr-btn{min-height:48px} .h-rec .h-ings li,.h-rec .h-ings li:first-child{border:0} .h-rec .h-method li{font-family:var(--font-display);line-height:1.55} .h-rec .h-method li,.h-rec .h-method li:first-child{border:0} .h-rec .h-method li::before{font-family:var(--font-ui)}
 @media (max-width:1199px){.h-onrecipe .sr-fab{display:none}}
 @media (min-width:1200px){
-  .h-food{max-width:680px;padding-bottom:var(--s10)} .h-ask{position:sticky;left:auto;right:auto;bottom:var(--s5)}
   .h-rec{padding-top:var(--s8)} .h-recpic{height:360px;border-radius:var(--r-lg)} .h-recbody{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:var(--s10);padding-inline:0} .h-recbody>section>h2{margin-top:var(--s2)}
   .h-rectop:not(:has(.h-recpic)) #r-back{left:calc(-1 * var(--s3))} .h-rectop:not(:has(.h-recpic)) #r-edit{right:0}
 }
@@ -474,7 +436,7 @@ p.h-sum{display:block;text-align:left}
   <a class="sr-tab" href="#today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Today</a>
   <a class="sr-tab" href="#moves" data-tab="moves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16c2 0 2-1.5 4-1.5S8 16 10 16s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="15" cy="6" r="2"/><path d="M7 12l4-4 3 2"/></svg>Moves</a>
   <a class="sr-tab" href="#habits" data-tab="habits" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg>Habits</a>
-  <a class="sr-tab" href="#food" data-tab="food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/></svg>Food</a>
+  <a class="sr-tab" href="#recipes" data-tab="recipes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v9M4 2v5a3 3 0 0 0 6 0V2M7 11v11M17 2c-2 1-3 4-3 8h3v12"/></svg>Recipes</a>
   <a class="sr-tab" href="#trends" data-tab="trends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V7M16 16v-8M21 16V4"/></svg>Trends</a>
 </nav>
 <button class="sr-fab" id="add" aria-label="Log something"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
