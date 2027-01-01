@@ -8,7 +8,7 @@ import { ACTIVITIES, eitherSide, highestRecorded, lineOf, MAX_HR, maxHeart, nigh
 import { dayRings, ringSvg, ringText, goalsOf, closedCount, weekEnding, GOAL_DEFAULTS } from "./lib/rings.js";
 import { plainName, count } from "./lib/food.js";
 import { HABITS, rewardsOf, weeksOf, daysText, habitsIn, startOf, habitsDone } from "./lib/habits.js";
-import { PHASE_DAYS, betterOf, classWords, loopUrl, nextPhase, phaseDays, phaseOf, resultOf, videoFor } from "./lib/routine.js";
+import { PHASE_DAYS, betterOf, classWords, extraOf, extraWords, loopUrl, nextPhase, phaseDays, phaseOf, resultOf, videoFor } from "./lib/routine.js";
 import { clock, ingredient, spanWords, timersIn, neededFor, hasAmounts } from "./lib/recipe.js";
 
 const SERVER = "https://uftlxeahciewiitclkbu.supabase.co/functions/v1/health";
@@ -890,7 +890,12 @@ function habitCard(h, first) {
   const task = s.next_task && !done ? `<p class="h-hline">Today: <b>${esc(s.next_task)}</b></p>` : "";
   const last = h.rewards?.at(-1).day;
   const rewards = h.rewards ? `<div class="h-hrew"><div class="h-track" role="img" aria-label="${s.streak} of ${last} days"><i class="h-fill h-fill-move" style="left:0;width:${pct(100 * s.streak / last)}"></i></div><ul>${s.rewards.map((r) => `<li ${r.earned ? "data-earned" : ""}><b>Day ${r.day}</b><span>${esc(cap(r.what))}</span><small>${r.earned ? "Earned" : r.day === s.next.day ? `${daysText(s.next.left)} to go` : ""}</small></li>`).join("")}</ul></div>` : "";
-  return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${s.routine ? phaseLine(s) : ""}${asks}${act}${habitWeeks(h, s)}${rewards}</section>`;
+  return `<section class="sr-panel" aria-label="${h.name}">${head(h.key, h.name, h.goal)}<div class="h-figline"><span><b class="h-big">${s.streak}</b> ${s.streak === 1 ? "day" : "days"} in a row</span><span>${pass}</span></div>${pts}${task}${s.routine ? phaseLine(s) : ""}${asks}${act}${s.routine ? extraRow(extraOf(s.routine, t)) : ""}${habitWeeks(h, s)}${rewards}</section>`;
+}
+/** The extra stretch (v1.35): opens on Patreon, with its own count, several times a day. It never touches the 30 minutes or the streak. */
+function extraRow(x) {
+  if (!x) return "";
+  return `<div class="h-hask h-hextra" role="group" aria-label="Extra, when you can"><p class="h-muted">Extra, when you can</p><p><b>${esc(x.title)}</b></p>${classWords(x) ? `<p class="h-muted">${esc(cap(classWords(x)))}, as often as you like</p>` : ""}<div class="h-hdone">${x.today ? `<span>${TICK}${extraWords(x)}</span><button type="button" class="sr-btn sr-btn-quiet" data-extra="undo" aria-label="Undo the latest extra stretch">Undo</button>` : `<p>${extraWords(x)}</p>`}</div><div class="h-hbtns"><a class="sr-btn sr-btn-secondary" href="${esc(x.url)}" target="_blank" rel="noopener" aria-label="Open the extra stretch on Patreon">Open Patreon</a><button type="button" class="sr-btn sr-btn-secondary" data-extra="add" aria-label="Extra stretch done">${x.today ? "Done again" : "Done"}</button></div></div>`;
 }
 function habitsView() {
   const list = habitsIn(state.habits), first = list.find((h) => !h.auto && state.today >= startOf(h, state.habits) && !habitScore(h).today);
@@ -906,6 +911,14 @@ function habitsToday(day) {
   }).join("")}</ul></section>`;
 }
 function wireHabits() {
+  $app.querySelectorAll("[data-extra]").forEach((b) => b.addEventListener("click", async () => {
+    const undo = b.dataset.extra === "undo", all = $app.querySelectorAll("[data-extra]");
+    all.forEach((x) => { x.disabled = true; }); b.setAttribute("aria-busy", "true");
+    try {
+      state.routines = (await send("POST", "/habits/extra", { date: state.today, ...(undo ? { undo } : {}) })).routines;
+      render(); toast(undo ? "Undone." : `${extraWords(extraOf(state.routines.stretching, state.today))}.`);
+    } catch (x) { all.forEach((y) => { y.disabled = false; }); b.removeAttribute("aria-busy"); toast(x.message); }
+  }));
   $app.querySelectorAll("[data-habit]").forEach((b) => b.addEventListener("click", async () => {
     const { habit, on, result } = b.dataset;
     b.setAttribute("aria-busy", "true");
